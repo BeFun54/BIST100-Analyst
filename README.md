@@ -1,13 +1,18 @@
-# BIST100 Analist V2.3
+# BIST100 Analist V2.3.1
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu** ve haber destekli
 **yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.3.0 — AI Portföy Sanal İşlem Deneyi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.3.0)
+**Son sürüm:** [v2.3.1 — Token Tasarrufu ve Veritabanı Taşıma](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.3.1)
 
-## V2.3 yenilikleri
+## V2.3.1 yenilikleri
+
+- **Token tasarrufu**: Otomatik AI kontrolleri yalnızca iş günleri ve taze piyasa
+  verisi varken çalışır. Gece, hafta sonu ve tatilde AI çağrısı yapılmaz.
+- **Veritabanı taşıma aracı**: `Veritabani Aktar.bat` ile hesap veritabanı ve
+  şifreli AI anahtarı başka bilgisayara güvenle taşınır; mevcut veri yedeklenir.
 
 - **AI Portföy (sanal işlem)**: 5.000 TL sanal bütçeyle, long-only ve
   komisyonsuz olarak AI'nın kendi kararlarıyla alıp sattığı deney penceresi.
@@ -114,6 +119,26 @@ Sunucunun diğer cihazlardan erişilebilir olması gerekir:
   HTTPS adresi; bu adresi telefonda açıp **“Ana ekrana ekle”** ile PWA olarak
   yükleyin.
 
+> **Önemli:** İki bilgisayarda ayrı ayrı `localhost:3010` açmak iki ayrı
+> veritabanı oluşturur; hesaplar birbirini görmez. Aynı hesap için **tek bir
+> sunucu** çalıştırın, diğer cihazlardan `http://<sunucu-ip>:3010` adresini
+> kullanın.
+
+### Veritabanını başka bilgisayara taşıma
+
+Hesap veritabanı `data/bist100.db`, AI anahtarı şifreleme sırrı `data/.secret`
+dosyasındadır. Taşımak için:
+
+1. Kaynak bilgisayarda sunucuyu durdurun (dosyalar kilitliyken kopyalamayın).
+2. Proje kökündeki **`data`** klasörünü komple hedef bilgisayara kopyalayın
+   (`bist100.db`, `bist100.db-wal`, `bist100.db-shm`, `.secret`).
+3. Hedef bilgisayarda **`Veritabani Aktar.bat`** dosyasını çalıştırın; araç
+   mevcut veriyi `data/yedek-<tarih>` olarak yedekler, gelen veritabanını ve
+   `.secret` dosyasını yerleştirir, kullanıcı sayısını doğrular ve sunucuyu
+   başlatır.
+4. Aktarımdan sonra yalnızca hedef bilgisayar sunucu olsun; diğer cihazlar
+   `http://<hedef-ip>:3010` adresini kullansın. İki ayrı sunucu çalıştırmayın.
+
 > Güvenlik: güçlü şifre kullanın, uygulamayı HTTPS ile yayınlayın, ortak
 > cihazlarda çıkış yapın ve `data/.secret` ile `data/bist100.db` dosyalarını
 > yedekleyin.
@@ -135,8 +160,9 @@ Sunucunun diğer cihazlardan erişilebilir olması gerekir:
 Hedef fiyat olarak önce **AI zirve tahmini**, yoksa kayıtlı formasyon beklentisi
 kullanılır. AI kontrolü varsayılan **15 dakikada** birdir; ayarlardan 5/10/15/30/60
 dakika seçilebilir, kapatılabilir veya **“Şimdi AI kontrolü yap”** ile elle
-çalıştırılabilir. AI çağrıları API kotanızdan kullanır; fiyat hedefi ve sert düşüş
-kontrolleri AI kotası harcamaz (60 saniyede bir).
+çalıştırılabilir. Otomatik AI kontrolü yalnızca **iş günleri 10:00–18:00** arasında
+ve taze piyasa verisi varken çalışır; gece/tatilde token harcamaz. Fiyat hedefi ve
+sert düşüş kontrolleri AI kotası harcamaz (60 saniyede bir).
 
 > Uyarılar bilgilendirme amaçlıdır; yatırım tavsiyesi değildir. Sinyaller geçmiş
 > fiyat/haber verisine dayanır ve geleceği garanti etmez.
@@ -308,6 +334,8 @@ public/manifest.webmanifest  PWA manifesti
 public/sw.js         Service worker (uygulama kabuğu önbelleği)
 public/icons/        PWA ikonları (192/512 PNG)
 docs/                Ekran görüntüleri (README)
+Veritabani Aktar.bat Veritabanı taşıma aracı (Windows başlatıcı)
+veritabani-aktar.ps1 Veritabanı taşıma betiği (yedek + doğrulama + sunucu)
 ```
 
 ## Veri kaynakları
@@ -332,7 +360,9 @@ docs/                Ekran görüntüleri (README)
 - Takip bildirimleri hedefe yaklaşma/ulaşma, sert düşüş ve AI risk sinyaline
   dayanır; geçmiş veriye dayalı tahmindir, kesin satış garantisi vermez.
 - AI portföy kontrolü varsayılan 15 dakikada birdir ve API kotası harcar;
-  ayarlardan sıklık değiştirilebilir veya kapatılabilir.
+  ayarlardan sıklık değiştirilebilir veya kapatılabilir. **Otomatik kontrol
+  yalnızca iş günleri 10:00–18:00 arasında ve taze kotasyon varken çalışır**;
+  gece/tatilde token harcamaz. Manuel kontrol her zaman yapılabilir.
 - **AI Portföy simülasyonu** 5.000 TL ile bir kez başlar; bütçe sıfırlanmaz,
   kâr/zarar birleşir. Cuma 18:30'da haftalık rapor kapanır, pozisyonlar devam eder.
 - Simülasyon borsa açıkken 10:05–17:05 arası saat başı karar verir (günde 8).

@@ -1,4 +1,4 @@
-# BIST100 Analist V2.3 — agent instructions
+# BIST100 Analist V2.3.1 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -10,7 +10,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 ## Git
 - Remote: `https://github.com/BeFun54/BIST100-Analyst.git`
 - Branch: `main`
-- Zaten izlenmeyenler (`.gitignore`): `__pycache__/`, `*.pyc`, `.env`, `.env.local`, `node_modules/`, `*.log`, `data/*.db`, `data/*.db-*`, `data/.secret`
+- Zaten izlenmeyenler (`.gitignore`): `__pycache__/`, `*.pyc`, `.env`, `.env.local`, `node_modules/`, `*.log`, `data/*.db`, `data/*.db-*`, `data/.secret`, `data/yedek-*/`
 
 ## Commands
 - Baslat (Node): `node server.js`  (port: `PORT` env degiskeni, default `3010`)
@@ -71,7 +71,10 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   anahtari, AI pencereleri, grafikten varlik ekleme, hesap/senkron, takip
   bildirimleri, AI portfoy kontrolu ve sanal islem penceresi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-5`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-6`) degisince artirilmalidir.
+- `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
+  (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
+  mevcut veriyi `data/yedek-<tarih>` altina yedekler.
 
 ## API rotalari (sunucu calisirken)
 - `GET /api/overview` — Tum BIST100 ozet (60 sn)
@@ -114,12 +117,17 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   sert dusus (varsayilan -%5) ve AI risk sinyali. `dedupe_key` ile ayni uyari
   tekrar eklenmez; hesapta bildirimler/ayarlar cihazlar arasi senkron.
 - AI portfoy kontrolu istemci zamanlayicisiyla calisir (varsayilan 15 dk,
-  ayarlanabilir 5-60 dk) ve yalnizca uygulama acikken calisir. AI anahtari yoksa
-  sessizce atlanir; manuel kontrolde anahtar penceresi uyarisi verilir.
+  ayarlanabilir 5-60 dk) ve yalnizca uygulama acikken calisir. Otomatik kontrol
+  **is gunleri 10:00-18:00** ve taze kotasyon (`marketTime` bugun) varsa calisir;
+  gece/tatilde AI cagrisi yapmaz. Manuel kontrol her zaman calisir.
 - Sanal portfoy (`lib/sim.js`) sunucu zamanlayicisiyla 10:05–17:05 arasi saat
   basi (8 karar/gun) calisir; uygulama kapaliyken de sunucu aciksa devam eder.
   Otomatik kararlar icin AI anahtari **hesaba kayitli** olmalidir; tarayici
   anahtari yalnizca manuel `/api/sim/run` icin yeterlidir.
+- Simulasyon karari icin XU100 kotasyon tarihi bugun ve 45 dk'dan taze olmali;
+  aksi halde (tatil/veri sorunu) AI cagrisi yapilmaz, sonraki tick beklenir.
+- Iki bilgisayarda ayri `localhost:3010` = ayri `data/bist100.db`. Ayni hesap
+  icin tek sunucu; diger cihazlar `http://<sunucu-ip>:3010` kullanmali.
 - Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
   haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
   lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.

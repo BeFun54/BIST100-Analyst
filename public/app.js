@@ -547,6 +547,11 @@ function updateAiWatchStatus() {
     el.textContent = 'AI kontrolü kapalı; yalnızca fiyat hedefi ve sert düşüş izleniyor.';
     return;
   }
+  if (!isBistMarketHours()) {
+    el.textContent =
+      'Piyasa kapalı. Otomatik AI kontrolü iş günleri 10:00–18:00 arasında çalışır; manuel kontrol yapılabilir.';
+    return;
+  }
   if (state.aiWatchAt) {
     const d = new Date(state.aiWatchAt);
     el.textContent =
@@ -848,6 +853,64 @@ function alertDay(ts) {
   return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 }
 
+/** Istanbul saatine gore BIST seans penceresi (is gunleri 10:00-18:00). */
+function istanbulNowParts() {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Istanbul',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    });
+    const parts = {};
+    for (const p of fmt.formatToParts(new Date())) parts[p.type] = p.value;
+    return {
+      weekday: parts.weekday,
+      hour: Number(parts.hour),
+      minute: Number(parts.minute)
+    };
+  } catch (_) {
+    const d = new Date();
+    return {
+      weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()],
+      hour: d.getHours(),
+      minute: d.getMinutes()
+    };
+  }
+}
+
+function isBistMarketHours() {
+  const p = istanbulNowParts();
+  if (!['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(p.weekday)) return false;
+  const mins = p.hour * 60 + p.minute;
+  if (mins < 10 * 60 || mins > 18 * 60) return false;
+
+  // Tatil / bayat veri kontrolu: en az bir hissenin kotasyon tarihi bugun olmali.
+  const today = istanbulDateString(Date.now());
+  const items = state.items || [];
+  if (!items.length) return false;
+  return items.some((it) => {
+    if (!it.marketTime) return false;
+    return istanbulDateString(Number(it.marketTime) * 1000) === today;
+  });
+}
+
+function istanbulDateString(ms) {
+  const d = new Date(Number(ms));
+  if (isNaN(d)) return null;
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(d);
+  } catch (_) {
+    return null;
+  }
+}
+
 /* --------------------------- fiyat uyarilari ------------------------ */
 
 function evaluatePriceAlerts() {
@@ -1145,6 +1208,7 @@ async function runAiWatch(manual) {
 function maybeRunAiWatch() {
   const s = state.alertSettings;
   if (!s.enabled || !s.aiEnabled) return;
+  if (!isBistMarketHours()) return;
   if (!state.assets.length) return;
   if (!state.aiConfig || !state.aiConfig.configured) return;
   if (state.aiWatchBusy) return;
