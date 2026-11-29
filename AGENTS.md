@@ -1,8 +1,9 @@
-# BIST100 Analist V2 — agent instructions
+# BIST100 Analist V2.3 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
-formasyon taramasi ve haber destekli AI analizi.
+formasyon taramasi, haber destekli AI analizi ve 5.000 TL sanal AI portfoy
+simulasyonu (paper trading).
 Iki ayni islevdeki sunucu vardir: Node.js (`server.js`, primary) ve Python
 stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 
@@ -48,11 +49,15 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - `server.py` — Python karsiligi (temel API, stdlib only). Gelismis formasyon
   motoru, hesap/senkron ve PWA destegi yoktur; temel/AI ozellikleri sunar.
 - `lib/ai.js` — AI istemcisi: saglayici algilama, EVREN terms akisi, per-request
-  anahtar, model listesi, formasyon dogrulama, haber destekli promptlar.
+  anahtar, model listesi, formasyon dogrulama, haber destekli promptlar, sanal
+  portfoy al/sat karari.
 - `lib/db.js` — SQLite hesap katmani (node:sqlite): kullanici, oturum, varlik,
-  favori, bildirim, kullanici ayari, sifreli AI anahtari.
+  favori, bildirim, kullanici ayari, sifreli AI anahtari, sanal portfoy
+  hesap/pozisyon/islem/karar/hafta tablolari.
 - `lib/auth.js` — sifre hash (scrypt), oturum cerezi, CSRF/hiz siniri yardimlari,
   AES-256-GCM sifreleme.
+- `lib/sim.js` — AI sanal portfoy motoru: 5.000 TL baslangic, long-only emir
+  dogrulama, nakit/pozisyon yonetimi, saatlik zamanlayici, haftalik kapanis.
 - `lib/patterns.js` — v2 formasyon motoru: trend/geometri/ kirilim tazeligi
   kontrolleri, bayrak/kama duzeltmeleri, RSI/SMA/ATR gostergeleri.
 - `lib/yahoo.js` — Yahoo Finance proxy. `lib/gold.js` — Altin kaynagi:
@@ -64,9 +69,9 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   Glassmorphism katmani (yerlesimi degistirmez).
 - `public/app.js` — Istemci: liste/grafik/haber/portfoy, tarayici bazli API
   anahtari, AI pencereleri, grafikten varlik ekleme, hesap/senkron, takip
-  bildirimleri ve AI portfoy kontrolu.
+  bildirimleri, AI portfoy kontrolu ve sanal islem penceresi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-4`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-5`) degisince artirilmalidir.
 
 ## API rotalari (sunucu calisirken)
 - `GET /api/overview` — Tum BIST100 ozet (60 sn)
@@ -84,6 +89,10 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - `GET/POST/DELETE /api/notifications`, `POST /api/notifications/read` —
   Kullanici bazli takip bildirimleri
 - `GET/PUT /api/notification-settings` — Takip/AI kontrol ayarlari
+- `GET /api/sim` — Sanal portfoy durumu (pozisyon/islem/karar/hafta)
+- `POST /api/sim/start` — 5.000 TL sanal portfoyu baslat
+- `POST /api/sim/toggle` — Sanal portfoyu duraklat/devam ettir
+- `POST /api/sim/run` — Manuel AI al/sat karari (rate limit 30 sn)
 - `GET /api/ai-analysis` — Piyasa analizi (10 dk, anahtar bazli)
 - `GET /api/ai-analysis-stock?symbol=X&horizon=all|short|long` — Hisse analizi
 - `POST /api/ai-portfolio-watch` — Portfoy zirve/dusus riski, JSON sinyaller
@@ -107,6 +116,15 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - AI portfoy kontrolu istemci zamanlayicisiyla calisir (varsayilan 15 dk,
   ayarlanabilir 5-60 dk) ve yalnizca uygulama acikken calisir. AI anahtari yoksa
   sessizce atlanir; manuel kontrolde anahtar penceresi uyarisi verilir.
+- Sanal portfoy (`lib/sim.js`) sunucu zamanlayicisiyla 10:05–17:05 arasi saat
+  basi (8 karar/gun) calisir; uygulama kapaliyken de sunucu aciksa devam eder.
+  Otomatik kararlar icin AI anahtari **hesaba kayitli** olmalidir; tarayici
+  anahtari yalnizca manuel `/api/sim/run` icin yeterlidir.
+- Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
+  haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
+  lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.
+- Ayni kullanici icin es zamanli iki AI karari engellenir (`runningUsers`);
+  zamanlayici 30 sn'de bir kontrol eder, `last_run_key` ile saat basina tek karar.
 - Grafikten varlik ekleme formu `buildChartAddForm` ile ana listede ve buyutme
   modalinda aynidir; alis fiyati guncel fiyatla on dolar.
 - Tema `public/glass.css` icinde; yeni bilesen eklerken once buradaki cam

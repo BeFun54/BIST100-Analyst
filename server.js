@@ -25,6 +25,7 @@ const goldSource = require('./lib/gold');
 const ai = require('./lib/ai');
 const db = require('./lib/db');
 const auth = require('./lib/auth');
+const sim = require('./lib/sim');
 const { BIST100, bySymbol } = require('./data/bist100');
 const {
   PATTERN_LIBRARY,
@@ -197,6 +198,42 @@ function hasAiKey(overrides) {
   return !!ai.resolveConfig(overrides).apiKey;
 }
 
+/** Sunucu zamanlayicisi icin hesapta sifreli saklanan AI anahtari. */
+function accountAiOverrides(userId) {
+  try {
+    const stored = db.getUserAiConfig(userId);
+    if (stored && stored.apiKeyEnc) {
+      const key = auth.decryptSecret(stored.apiKeyEnc);
+      if (key) {
+        return {
+          apiKey: key,
+          apiBase: stored.apiBase || '',
+          model: stored.model || '',
+          provider: stored.provider || ''
+        };
+      }
+    }
+  } catch (_) {
+    /* veritabani yoksa env ile devam */
+  }
+  return {};
+}
+
+async function simStatePayload(userId) {
+  const state = await sim.getState(userId);
+  const accOverrides = accountAiOverrides(userId);
+  const cfg = ai.resolveConfig(accOverrides);
+  const envCfg = ai.resolveConfig({});
+  return Object.assign({}, state, {
+    ai: {
+      configured: !!cfg.apiKey,
+      source: accOverrides.apiKey ? 'account' : envCfg.apiKey ? 'server' : 'none',
+      provider: cfg.provider,
+      model: cfg.model
+    }
+  });
+}
+
 function isLocalRequest(req) {
   const ip = (req.socket && req.socket.remoteAddress) || '';
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
@@ -344,6 +381,8 @@ async function buildOverview() {
         q.regularMarketDayLow != null
           ? q.regularMarketDayLow
           : meta.regularMarketDayLow || null,
+      marketTime: q.regularMarketTime || meta.regularMarketTime || null,
+      marketState: q.marketState || meta.marketState || null,
       sparkline: points.slice(-30).map((p) => round(p.c, 2))
     };
   });
@@ -1304,6 +1343,116 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
   }
 
+  /* ----------------------- AI sanal portfoy ------------------------ */
+
+  if (p === '/api/sim') {
+    if (req.method !== 'GET') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      return sendJson(res, 200, await simStatePayload(user.id));
+    } catch (e) {
+      return sendJson(res, 500, {
+        error: 'Sanal portfoy alinamadi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
+  if (p === '/api/sim/start') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      sim.startSim(user.id, 5000);
+      return sendJson(res, 200, { ok: true, state: await simStatePayload(user.id) });
+    } catch (e) {
+      return sendJson(res, 500, {
+        error: 'Simulasyon baslatilamadi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
+  if (p === '/api/sim/toggle') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (e) {
+      return sendJson(res, 400, { error: String(e.message || 'Gecersiz istek') });
+    }
+    if (typeof body.enabled !== 'boolean') {
+      return sendJson(res, 400, { error: 'enabled alani gerekli.' });
+    }
+    if (!db.getSimAccount(user.id)) {
+      return sendJson(res, 400, { error: 'Simulasyon baslatilmamis.' });
+    }
+    try {
+      sim.setSimEnabled(user.id, body.enabled);
+      return sendJson(res, 200, { ok: true, state: await simStatePayload(user.id) });
+    } catch (e) {
+      return sendJson(res, 500, {
+        error: 'Simulasyon durumu degistirilemedi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
+  if (p === '/api/sim/run') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    let body = {};
+    try {
+      body = await readBody(req);
+    } catch (_) {
+      body = {};
+    }
+    const acc = db.getSimAccount(user.id);
+    if (!acc) {
+      return sendJson(res, 400, { error: 'Once simulasyonu baslatin.' });
+    }
+    if (acc.lastRunAt && Date.now() - acc.lastRunAt < 30 * 1000) {
+      return sendJson(res, 429, {
+        error: 'Cok sik kontrol. 30 saniye sonra tekrar deneyin.'
+      });
+    }
+    const overrides = readAiOverrides(req, body);
+    if (!hasAiKey(overrides)) return aiKeyRequired(res);
+    try {
+      const result = await sim.runForUser(user.id, { overrides, manual: true });
+      const slot = sim._test.currentSlotKey(sim._test.istanbulParts());
+      if (slot) db.setSimRunStatus(user.id, slot, null);
+      const payload = Object.assign({}, result);
+      delete payload.state;
+      return sendJson(res, 200, {
+        ok: true,
+        result: payload,
+        state: await simStatePayload(user.id)
+      });
+    } catch (e) {
+      return sendJson(res, 502, {
+        error: 'AI portfoy karari alinamadi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
   if (p === '/api/overview') {
     const data = await getOverviewCached();
     return sendJson(res, 200, data);
@@ -1943,6 +2092,12 @@ server.listen(PORT, () => {
         /* yoksay */
       }
     }, 60 * 60 * 1000).unref();
+
+    sim.initScheduler({
+      getOverview: getOverviewCached,
+      getFormations: () => getFormationsCached('all'),
+      getAiOverrides: accountAiOverrides
+    });
   } else {
     console.log('Hesap ozellikleri kapali (Node.js 22.5+ gerekli).');
   }

@@ -62,6 +62,7 @@ const state = {
   aiWatchBusy: false,
   aiWatchRetryAt: 0,
   aiWatchTimer: null,
+  sim: null,
   openSymbol: null,
   range: '1y',
   favOnly: false,
@@ -1159,6 +1160,678 @@ function scheduleAiWatch() {
 }
 
 /* ==================================================================
+ *  AI Portfoy - sanal islem simulasyonu
+ * ================================================================== */
+
+function fmtSimDate(ms) {
+  if (!ms) return '—';
+  const d = new Date(Number(ms));
+  if (isNaN(d)) return '—';
+  return d.toLocaleString('tr-TR', {
+    timeZone: 'Europe/Istanbul',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function fmtSimSlot(label) {
+  if (!label) return '—';
+  const m = String(label).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/);
+  if (!m) return label;
+  const d = new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T00:00:00+03:00');
+  if (isNaN(d)) return label;
+  const day = d.toLocaleDateString('tr-TR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short'
+  });
+  return day + ' ' + m[4];
+}
+
+function fmtSimWeekRange(start) {
+  if (!start) return '—';
+  const d = new Date(start + 'T00:00:00+03:00');
+  if (isNaN(d)) return start;
+  const end = new Date(d);
+  end.setDate(end.getDate() + 4);
+  const f = (x) =>
+    x.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+  return f(d) + ' – ' + f(end);
+}
+
+function signedPrice(v) {
+  if (v == null || !isFinite(v)) return '—';
+  return (v > 0 ? '+' : '') + nf2.format(v);
+}
+
+function updateSimBadge() {
+  const badge = document.getElementById('simPnlBadge');
+  if (!badge) return;
+  const s = state.sim;
+  if (!s || !s.started) {
+    badge.hidden = true;
+    badge.textContent = '0%';
+    badge.className = 'badge sim-pnl-badge';
+    return;
+  }
+  const pct = Number(s.totalPnlPct) || 0;
+  badge.hidden = false;
+  badge.textContent = (pct > 0 ? '+' : '') + nf2.format(pct) + '%';
+  badge.className =
+    'badge sim-pnl-badge ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : '');
+}
+
+async function loadSimState(silent) {
+  if (!state.user) {
+    state.sim = null;
+    updateSimBadge();
+    if (!silent) renderSim();
+    return null;
+  }
+  try {
+    const res = await fetch('/api/sim', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.detail || 'Sanal portföy alınamadı');
+    state.sim = data;
+  } catch (e) {
+    if (!state.sim) {
+      state.sim = {
+        started: false,
+        initialCash: 5000,
+        positions: [],
+        trades: [],
+        decisions: [],
+        weeks: [],
+        loadError: e.message
+      };
+    }
+    state.sim.loadError = e.message;
+    updateSimBadge();
+    const modal = document.getElementById('simModal');
+    if (!silent || (modal && !modal.classList.contains('hidden'))) renderSim();
+    return null;
+  }
+  updateSimBadge();
+  const simModal = document.getElementById('simModal');
+  if (!silent || (simModal && !simModal.classList.contains('hidden'))) renderSim();
+  return state.sim;
+}
+
+function openSimModal() {
+  const modal = document.getElementById('simModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  renderSim();
+  loadSimState(false);
+}
+
+function closeSimModal() {
+  const modal = document.getElementById('simModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function switchSimTab(tabId) {
+  document.querySelectorAll('.sim-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.simTab === tabId);
+  });
+  document.querySelectorAll('.sim-tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === tabId);
+  });
+}
+
+function renderSim() {
+  const guest = document.getElementById('simGuest');
+  const content = document.getElementById('simContent');
+  if (!guest || !content) return;
+
+  if (!state.user) {
+    guest.style.display = 'flex';
+    content.style.display = 'none';
+    const note = guest.querySelector('.muted');
+    if (note) {
+      note.textContent = state.authAvailable
+        ? 'Sanal portföy hesabınıza bağlıdır ve sunucu tarafında çalışır.'
+        : 'Bu sunucuda hesaplar ve AI Portföy için Node.js 22.5+ gerekir.';
+    }
+    const loginBtn = document.getElementById('simLoginBtn');
+    if (loginBtn) loginBtn.style.display = state.authAvailable ? '' : 'none';
+    return;
+  }
+  guest.style.display = 'none';
+  content.style.display = 'flex';
+
+  const s = state.sim;
+  const statusEl = document.getElementById('simStatusBar');
+  const intro = document.getElementById('simIntro');
+  const statsEl = document.getElementById('simStats');
+  const tabsEl = document.getElementById('simTabs');
+  const controls = document.getElementById('simControls');
+  const keyNotice = document.getElementById('simKeyNotice');
+
+  if (!s) {
+    statusEl.textContent = 'Sanal portföy yükleniyor…';
+    intro.style.display = 'none';
+    tabsEl.style.display = 'none';
+    statsEl.innerHTML = '';
+    controls.innerHTML = '';
+    document
+      .querySelectorAll('.sim-tab-panel')
+      .forEach((p) => (p.innerHTML = ''));
+    keyNotice.style.display = 'none';
+    return;
+  }
+
+  if (s.loadError && !s.started) {
+    statusEl.innerHTML =
+      '<span class="sim-status-item sim-status-error">⚠ ' +
+      escHtml(s.loadError) +
+      '</span>';
+  }
+
+  if (!s.started) {
+    intro.style.display = 'flex';
+    tabsEl.style.display = 'none';
+    statsEl.innerHTML = '';
+    controls.innerHTML = '';
+    document
+      .querySelectorAll('.sim-tab-panel')
+      .forEach((p) => (p.innerHTML = ''));
+    statusEl.innerHTML =
+      '<span class="sim-status-item"><span class="sim-status-dot"></span>Henüz başlatılmadı</span>' +
+      '<span class="sim-status-item">İlk karar: <b>' +
+      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+      '</b></span>';
+
+    if (s.ai && !s.ai.configured) {
+      keyNotice.style.display = 'flex';
+      keyNotice.innerHTML =
+        '<span>Sunucu otomatik çalışması için AI anahtarı hesabınıza kayıtlı olmalı. ' +
+        'Uygulama kapalıyken de karar verebilmesi için <b>🔑 API → Hesabıma kaydet</b>.</span>' +
+        '<button id="simKeyBtn" class="btn btn-small" type="button">Anahtar Ayarları</button>';
+      const keyBtn = document.getElementById('simKeyBtn');
+      if (keyBtn) {
+        keyBtn.addEventListener('click', () => {
+          closeSimModal();
+          openAiConfigModal(true);
+        });
+      }
+    } else {
+      keyNotice.style.display = 'none';
+      keyNotice.innerHTML = '';
+    }
+    return;
+  }
+
+  intro.style.display = 'none';
+  tabsEl.style.display = 'flex';
+
+  const aiLabel =
+    s.ai && s.ai.configured
+      ? (s.ai.provider || 'AI') + (s.ai.model ? ' · ' + s.ai.model : '')
+      : 'anahtar yok';
+  const lastDecisionAt =
+    s.lastRunAt || (s.decisions && s.decisions[0] ? s.decisions[0].createdAt : null);
+  const statusItems = [
+    '<span class="sim-status-item"><span class="sim-status-dot ' +
+      (s.enabled ? 'on' : '') +
+      '"></span>' +
+      (s.enabled ? 'Otomatik çalışıyor' : 'Duraklatıldı') +
+      '</span>',
+    '<span class="sim-status-item">Son karar: <b>' +
+      escHtml(fmtSimDate(lastDecisionAt)) +
+      '</b></span>',
+    '<span class="sim-status-item">Sıradaki: <b>' +
+      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+      '</b></span>',
+    '<span class="sim-status-item">AI: <b>' + escHtml(aiLabel) + '</b></span>'
+  ];
+  if (s.lastError) {
+    statusItems.push(
+      '<span class="sim-status-item sim-status-error">⚠ ' +
+        escHtml(s.lastError) +
+        '</span>'
+    );
+  }
+  statusEl.innerHTML = statusItems.join('');
+
+  if (s.ai && !s.ai.configured) {
+    keyNotice.style.display = 'flex';
+    keyNotice.innerHTML =
+      '<span>Sunucu otomatik karar veremiyor: hesaba kayıtlı AI anahtarı yok. ' +
+      '<b>🔑 API → Hesabıma kaydet</b> ile ekleyin.</span>' +
+      '<button id="simKeyBtn" class="btn btn-small" type="button">Anahtar Ayarları</button>';
+    const keyBtn = document.getElementById('simKeyBtn');
+    if (keyBtn) {
+      keyBtn.addEventListener('click', () => {
+        closeSimModal();
+        openAiConfigModal(true);
+      });
+    }
+  } else {
+    keyNotice.style.display = 'none';
+    keyNotice.innerHTML = '';
+  }
+
+  renderSimStats(s);
+  renderSimPositions(s);
+  renderSimTrades(s);
+  renderSimDecisions(s);
+  renderSimWeeks(s);
+  renderSimControls(s);
+}
+
+function renderSimStats(s) {
+  const elStats = document.getElementById('simStats');
+  if (!elStats) return;
+  const week = s.currentWeek || {};
+  const items = [
+    { label: 'Toplam Varlık', value: fmtPrice(s.equity) + ' ₺', cls: '' },
+    { label: 'Nakit', value: fmtPrice(s.cash) + ' ₺', cls: '' },
+    { label: 'Yatırımda', value: fmtPrice(s.invested) + ' ₺', cls: '' },
+    {
+      label: 'Toplam K/Z',
+      value: signedPrice(s.totalPnl) + ' ₺',
+      sub: fmtPct(s.totalPnlPct),
+      cls: cls(s.totalPnl)
+    },
+    {
+      label: 'Bu Hafta',
+      value: signedPrice(week.pnl) + ' ₺',
+      sub: fmtPct(week.pnlPct),
+      cls: cls(week.pnl)
+    }
+  ];
+  elStats.innerHTML = items
+    .map(
+      (it) =>
+        '<div class="sim-stat"><span class="sim-stat-label">' +
+        it.label +
+        '</span><span class="sim-stat-value ' +
+        (it.cls || '') +
+        '">' +
+        it.value +
+        '</span>' +
+        (it.sub
+          ? '<span class="sim-stat-sub ' + (it.cls || '') + '">' + it.sub + '</span>'
+          : '') +
+        '</div>'
+    )
+    .join('');
+}
+
+function renderSimPositions(s) {
+  const el = document.getElementById('sim-positions');
+  if (!el) return;
+  if (!s.positions || !s.positions.length) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Henüz pozisyon yok.</b><br>' +
+      'AI ilk alım kararını verdiğinde burada görünecek. Nakit: ' +
+      fmtPrice(s.cash) +
+      ' ₺.</div>';
+    return;
+  }
+  const rows = s.positions
+    .map(
+      (p) =>
+        '<tr>' +
+        '<td><span class="sim-sym" title="' +
+        escHtml(p.name || '') +
+        '">' +
+        escHtml(p.symbol) +
+        '</span></td>' +
+        '<td class="num">' +
+        nf0.format(p.qty) +
+        '</td>' +
+        '<td class="num">' +
+        fmtPrice(p.avgCost) +
+        ' ₺</td>' +
+        '<td class="num">' +
+        fmtPrice(p.price) +
+        ' ₺</td>' +
+        '<td class="num">' +
+        fmtPrice(p.value) +
+        ' ₺</td>' +
+        '<td class="num sim-pnl ' +
+        cls(p.pnl) +
+        '">' +
+        signedPrice(p.pnl) +
+        ' ₺<br><small>' +
+        fmtPct(p.pnlPct) +
+        '</small></td>' +
+        '<td class="num sim-pnl ' +
+        cls(p.dayChangePercent) +
+        '">' +
+        fmtPct(p.dayChangePercent) +
+        '</td>' +
+        '</tr>'
+    )
+    .join('');
+  el.innerHTML =
+    '<div class="sim-table-wrap"><table class="sim-table">' +
+    '<thead><tr><th>Hisse</th><th class="num">Adet</th><th class="num">Ort. Maliyet</th>' +
+    '<th class="num">Güncel</th><th class="num">Değer</th><th class="num">K/Z</th>' +
+    '<th class="num">Günlük</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div>';
+}
+
+function renderSimTrades(s) {
+  const el = document.getElementById('sim-trades');
+  if (!el) return;
+  if (!s.trades || !s.trades.length) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Henüz işlem yok.</b><br>AI’nın ilk alım/satım kararı burada listelenecek.</div>';
+    return;
+  }
+  const rows = s.trades
+    .map(
+      (t) =>
+        '<tr>' +
+        '<td>' +
+        fmtSimDate(t.createdAt) +
+        '</td>' +
+        '<td><span class="sim-side ' +
+        (t.side === 'sell' ? 'sell' : 'buy') +
+        '">' +
+        (t.side === 'sell' ? 'SAT' : 'AL') +
+        '</span></td>' +
+        '<td><span class="sim-sym">' +
+        escHtml(t.symbol) +
+        '</span></td>' +
+        '<td class="num">' +
+        nf0.format(t.qty) +
+        '</td>' +
+        '<td class="num">' +
+        fmtPrice(t.price) +
+        ' ₺</td>' +
+        '<td class="num">' +
+        fmtPrice(t.amount) +
+        ' ₺</td>' +
+        '<td class="num sim-pnl ' +
+        cls(t.realizedPnl) +
+        '">' +
+        (t.realizedPnl == null ? '—' : signedPrice(t.realizedPnl) + ' ₺') +
+        '</td>' +
+        '<td><span class="sim-reason" title="' +
+        escHtml(t.reason || '') +
+        '">' +
+        escHtml(t.reason || '') +
+        '</span></td>' +
+        '</tr>'
+    )
+    .join('');
+  el.innerHTML =
+    '<div class="sim-table-wrap"><table class="sim-table">' +
+    '<thead><tr><th>Zaman</th><th>İşlem</th><th>Hisse</th><th class="num">Adet</th>' +
+    '<th class="num">Fiyat</th><th class="num">Tutar</th><th class="num">K/Z</th>' +
+    '<th>Gerekçe</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div>';
+}
+
+function renderSimDecisions(s) {
+  const el = document.getElementById('sim-decisions');
+  if (!el) return;
+  if (!s.decisions || !s.decisions.length) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Henüz AI kararı yok.</b><br>' +
+      'İlk karar ' +
+      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+      ' için planlandı. “Şimdi Karar Ver” ile elle de çalıştırabilirsiniz.</div>';
+    return;
+  }
+  el.innerHTML = s.decisions
+    .map((d) => {
+      const actions = (d.actions || [])
+        .map((a) => {
+          const rejected = a.status !== 'executed';
+          const sideLabel = a.side === 'sell' ? 'SAT' : 'AL';
+          const qty = a.qty != null ? a.qty : a.requestedQty != null ? a.requestedQty : 0;
+          return (
+            '<div class="sim-action-row ' +
+            (rejected ? 'rejected' : '') +
+            '">' +
+            '<span class="sim-side ' +
+            (a.side === 'sell' ? 'sell' : 'buy') +
+            '">' +
+            sideLabel +
+            '</span>' +
+            '<b>' +
+            escHtml(a.symbol) +
+            '</b>' +
+            '<span>' +
+            nf0.format(qty) +
+            ' adet</span>' +
+            (a.price != null ? '<span>' + fmtPrice(a.price) + ' ₺</span>' : '') +
+            (a.realizedPnl != null
+              ? '<span class="sim-pnl ' +
+                cls(a.realizedPnl) +
+                '">' +
+                signedPrice(a.realizedPnl) +
+                ' ₺</span>'
+              : '') +
+            '<span class="sim-action-status">' +
+            (rejected ? 'reddedildi' : 'gerçekleşti') +
+            '</span>' +
+            '<span class="sim-reason">' +
+            escHtml(a.reason || '') +
+            (a.error ? ' · ' + escHtml(a.error) : '') +
+            '</span>' +
+            '</div>'
+          );
+        })
+        .join('');
+      return (
+        '<div class="sim-decision ' +
+        (d.status === 'error' ? 'error' : '') +
+        '">' +
+        '<div class="sim-decision-head">' +
+        '<b>' +
+        fmtSimDate(d.createdAt) +
+        '</b>' +
+        (d.provider || d.model
+          ? '<span>' + escHtml((d.provider || '') + (d.model ? ' · ' + d.model : '')) + '</span>'
+          : '') +
+        (d.equity != null ? '<span>Varlık: ' + fmtPrice(d.equity) + ' ₺</span>' : '') +
+        '</div>' +
+        '<div class="sim-decision-summary">' +
+        escHtml(d.summary || (d.status === 'error' ? 'Karar alınamadı.' : 'İşlem yok; bekle.')) +
+        '</div>' +
+        actions +
+        (d.error ? '<div class="sim-decision-error">' + escHtml(d.error) + '</div>' : '') +
+        '</div>'
+      );
+    })
+    .join('');
+}
+
+function renderSimWeeks(s) {
+  const el = document.getElementById('sim-weeks');
+  if (!el) return;
+  const current = s.currentWeek || {};
+  const currentCard =
+    '<div class="sim-week-current">' +
+    '<span>Bu hafta: <b>' +
+    fmtSimWeekRange(current.weekStart) +
+    '</b></span>' +
+    '<span>Başlangıç: <b>' +
+    (current.startEquity == null ? '—' : fmtPrice(current.startEquity) + ' ₺') +
+    '</b></span>' +
+    '<span>Güncel: <b>' +
+    fmtPrice(s.equity) +
+    ' ₺</b></span>' +
+    '<span>K/Z: <b class="' +
+    cls(current.pnl) +
+    '">' +
+    signedPrice(current.pnl) +
+    ' ₺ (' +
+    fmtPct(current.pnlPct) +
+    ')</b></span>' +
+    '<span>İşlem: <b>' +
+    nf0.format(current.tradesCount || 0) +
+    '</b></span>' +
+    '</div>';
+
+  if (!s.weeks || !s.weeks.length) {
+    el.innerHTML =
+      currentCard +
+      '<div class="sim-empty">Haftalık kayıt hafta başında oluşur. Cuma 18:30’da rapor kapanır; pozisyonlar devam eder.</div>';
+    return;
+  }
+
+  const rows = s.weeks
+    .map((w) => {
+      const isOpen = w.status !== 'closed';
+      const end = isOpen ? s.equity : w.endEquity;
+      const pnl = end != null && w.startEquity != null ? end - w.startEquity : null;
+      const pct =
+        pnl != null && w.startEquity > 0 ? (pnl / w.startEquity) * 100 : null;
+      return (
+        '<tr>' +
+        '<td>' +
+        fmtSimWeekRange(w.weekStart) +
+        (isOpen ? ' <small class="muted">(açık)</small>' : '') +
+        '</td>' +
+        '<td class="num">' +
+        fmtPrice(w.startEquity) +
+        ' ₺</td>' +
+        '<td class="num">' +
+        (end == null ? '—' : fmtPrice(end) + ' ₺') +
+        '</td>' +
+        '<td class="num sim-pnl ' +
+        cls(pnl) +
+        '">' +
+        (pnl == null ? '—' : signedPrice(pnl) + ' ₺') +
+        '</td>' +
+        '<td class="num sim-pnl ' +
+        cls(pnl) +
+        '">' +
+        fmtPct(pct) +
+        '</td>' +
+        '<td class="num">' +
+        nf0.format(w.tradesCount || 0) +
+        '</td>' +
+        '</tr>'
+      );
+    })
+    .join('');
+
+  el.innerHTML =
+    currentCard +
+    '<div class="sim-table-wrap"><table class="sim-table">' +
+    '<thead><tr><th>Hafta</th><th class="num">Başlangıç</th><th class="num">Kapanış / Güncel</th>' +
+    '<th class="num">K/Z</th><th class="num">%</th><th class="num">İşlem</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div>' +
+    '<div class="sim-disclaimer">Haftalık K/Z, hafta başı varlık değerine göre hesaplanır. ' +
+    'Pozisyonlar Cuma kapanışında satılmaz; ertesi hafta taşınır.</div>';
+}
+
+function renderSimControls(s) {
+  const el = document.getElementById('simControls');
+  if (!el) return;
+  if (!s.started) {
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML =
+    '<div class="sim-actions" style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<button id="simToggleBtn" class="btn" type="button">' +
+    (s.enabled ? '⏸ Duraklat' : '▶ Devam Et') +
+    '</button>' +
+    '<button id="simRunBtn" class="btn btn-ai" type="button">⚡ Şimdi Karar Ver</button>' +
+    '</div>' +
+    '<span class="muted">Otomatik: iş günleri 10:05–17:05, saat başı · Cuma 18:30 haftalık rapor</span>';
+  const toggle = document.getElementById('simToggleBtn');
+  const run = document.getElementById('simRunBtn');
+  if (toggle) toggle.addEventListener('click', simToggle);
+  if (run) run.addEventListener('click', simRunNow);
+}
+
+async function simStart() {
+  const btn = document.getElementById('simStartBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Başlatılıyor…';
+  }
+  try {
+    const res = await fetch('/api/sim/start', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Simülasyon başlatılamadı');
+    state.sim = data.state || data;
+    updateSimBadge();
+    renderSim();
+  } catch (e) {
+    alert('Simülasyon başlatılamadı: ' + e.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Simülasyonu Başlat';
+    }
+  }
+}
+
+async function simToggle() {
+  const s = state.sim;
+  if (!s) return;
+  const btn = document.getElementById('simToggleBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/sim/toggle', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ enabled: !s.enabled })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Durum değiştirilemedi');
+    state.sim = data.state || state.sim;
+    updateSimBadge();
+    renderSim();
+  } catch (e) {
+    alert('İşlem başarısız: ' + e.message);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function simRunNow() {
+  if (!confirm('AI şimdi karar verecek ve API kotanızdan kullanacak. Devam?')) return;
+  const btn = document.getElementById('simRunBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'AI karar veriyor…';
+  }
+  try {
+    const res = await fetch('/api/sim/run', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: aiHeaders({ 'Content-Type': 'application/json' }),
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || data.error || 'AI kararı alınamadı');
+    state.sim = data.state || state.sim;
+    updateSimBadge();
+    renderSim();
+  } catch (e) {
+    alert('AI kararı alınamadı: ' + e.message);
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = '⚡ Şimdi Karar Ver';
+    }
+  }
+}
+
+/* ==================================================================
  *  Hesap / cihazlar arasi senkron
  * ================================================================== */
 
@@ -1425,6 +2098,7 @@ async function syncAccountData(promptImport) {
   await loadNotifications();
   scheduleAiWatch();
   await loadAiConfig();
+  loadSimState(true);
 }
 
 async function submitAccount() {
@@ -1509,6 +2183,9 @@ async function logoutAccount() {
   await loadAlertSettings();
   await loadNotifications();
   scheduleAiWatch();
+  state.sim = null;
+  updateSimBadge();
+  renderSim();
   updateAccountState();
   closeAccountModal();
 }
@@ -3909,6 +4586,7 @@ function registerServiceWorker() {
 
 async function init() {
   updateFavCount();
+  updateSimBadge();
   registerServiceWorker();
 
   // Hesap oturumunu ve AI ayar durumunu kontrol et
@@ -4022,6 +4700,22 @@ async function init() {
   document.getElementById('notifyClearBtn').addEventListener('click', clearNotifications);
   document.getElementById('notifySaveBtn').addEventListener('click', saveAlertSettingsFromUI);
   document.getElementById('notifyCheckBtn').addEventListener('click', () => runAiWatch(true));
+
+  // AI Portfoy (sanal islem simulasyonu)
+  document.getElementById('simBtn').addEventListener('click', openSimModal);
+  document.getElementById('simClose').addEventListener('click', closeSimModal);
+  document.getElementById('simModal').addEventListener('click', (e) => {
+    if (e.target.id === 'simModal') closeSimModal();
+  });
+  document.getElementById('simRefreshBtn').addEventListener('click', () => loadSimState(false));
+  document.getElementById('simLoginBtn').addEventListener('click', () => {
+    closeSimModal();
+    openAccountModal();
+  });
+  document.getElementById('simStartBtn').addEventListener('click', simStart);
+  document.querySelectorAll('.sim-tab').forEach((tab) => {
+    tab.addEventListener('click', () => switchSimTab(tab.dataset.simTab));
+  });
 
   // AI Analiz butonu
   document.getElementById('aiBtn').addEventListener('click', openAIModal);
@@ -4138,6 +4832,7 @@ async function init() {
       closeAiConfigModal();
       closeAccountModal();
       closeNotifyModal();
+      closeSimModal();
     }
   });
 
@@ -4149,7 +4844,10 @@ async function init() {
   // Anlik guncelleme: her 60 saniyede bir fiyatlari yenile
   setInterval(() => {
     loadOverview();
-    if (state.user) loadNotifications();
+    if (state.user) {
+      loadNotifications();
+      loadSimState(true);
+    }
     document.getElementById('autoRefreshInfo').textContent =
       'Otomatik yenileme: 60 sn';
   }, 60 * 1000);

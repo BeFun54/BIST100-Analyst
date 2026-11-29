@@ -1,13 +1,19 @@
-# BIST100 Analist V2.2
+# BIST100 Analist V2.3
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
-taramasi, akıllı portföy takibi ve **haber destekli yapay zeka analizlerini** tek
-ekranda birleştiren web uygulaması.
+taraması, akıllı portföy takibi, **AI portföy simülasyonu** ve haber destekli
+**yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.2.0 — Akıllı Portföy Takibi ve Bildirimler](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.2.0)
+**Son sürüm:** [v2.3.0 — AI Portföy Sanal İşlem Deneyi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.3.0)
 
-## V2.2 yenilikleri
+## V2.3 yenilikleri
+
+- **AI Portföy (sanal işlem)**: 5.000 TL sanal bütçeyle, long-only ve
+  komisyonsuz olarak AI'nın kendi kararlarıyla alıp sattığı deney penceresi.
+  Saat başı karar, işlem geçmişi, karar gerekçeleri ve haftalık kâr/zarar raporu.
+- **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır; Cuma raporu
+  alınır, pozisyonlar satılmaz. Gerçek emir gönderilmez.
 
 - **OpenAI uyumlu çoklu sağlayıcı desteği**: NVIDIA NIM, OpenAI, OpenRouter,
   Groq, DeepSeek, EVREN (SSB) ve özel adresler; kullanıcı bazlı API anahtarı.
@@ -135,6 +141,30 @@ kontrolleri AI kotası harcamaz (60 saniyede bir).
 > Uyarılar bilgilendirme amaçlıdır; yatırım tavsiyesi değildir. Sinyaller geçmiş
 > fiyat/haber verisine dayanır ve geleceği garanti etmez.
 
+## AI Portföy — sanal işlem deneyi
+
+Üst çubuktaki **🤖 AI Portföy** düğmesi, gerçek emir göndermeyen bir paper
+trading deneyi açar:
+
+- **5.000 TL sanal bütçe**, long-only, komisyonsuz, tam sayı lot. Açığa satış
+  ve kaldıraç yoktur. AI, tüm BIST100 içinden istediği hisseyi seçebilir.
+- **Saat başı karar**: borsa açıkken 10:05–17:05 arası günde 8 karar. AI her
+  kararda alır, satar veya nakit tutar; gerekçesini ve güvenini yazar.
+- **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır. Cuma 18:30'da
+  haftalık rapor kapanır; pozisyonlar satılmaz, sonraki haftaya devam eder.
+- **Ayrı pencere**: Portföy, İşlemler, Kararlar ve Haftalık sekmeleri. Her
+  işlemin adedi, fiyatı, tutarı, gerçekleşen K/Z'si ve AI gerekçesi görünür.
+- **Sunucu otomatik**: uygulama kapalıyken de karar verir; ancak `node server.js`
+  çalışıyor olmalıdır. Bunun için AI anahtarı **hesaba kayıtlı** olmalıdır:
+  **🔑 API → “Hesabıma kaydet”**. Tarayıcıdaki anahtar yalnızca manuel
+  “Şimdi Karar Ver” için yeterlidir.
+- **Manuel kontrol**: “⚡ Şimdi Karar Ver” ile istediğiniz an tek karar
+  çalıştırabilirsiniz. Duraklat/Devam Et ile otomatik kararları durdurabilirsiniz.
+
+> Tamamen sanal işlemdir; gerçek emir gönderilmez. Fiyatlar Yahoo Finance'ten
+> gecikmeli gelebilir. Sonuçlar bilgilendirme amaçlıdır, yatırım tavsiyesi
+> değildir.
+
 ## Hızlı başlangıç
 
 İki sunucu da temel API'yi sunar. Hesap/senkron ve gelişmiş formasyon taraması
@@ -241,6 +271,10 @@ APP_SECRET=uzun-rastgele-bir-anahtar
 | `GET/POST/DELETE /api/notifications` | Takip bildirimleri (kullanıcı bazlı) | — |
 | `POST /api/notifications/read` | Bildirimleri okundu işaretle | — |
 | `GET/PUT /api/notification-settings` | Takip/AI kontrol ayarları | — |
+| `GET /api/sim` | Sanal portföy durumu, işlemler, kararlar, haftalık rapor | — |
+| `POST /api/sim/start` | 5.000 TL sanal simülasyonu başlat | — |
+| `POST /api/sim/toggle` | Simülasyonu duraklat / devam ettir | — |
+| `POST /api/sim/run` | Manuel AI al/sat kararı | — |
 | `GET /api/ai-analysis` | Haber + formasyon destekli piyasa analizi | 10 dk (anahtar bazlı) |
 | `GET /api/ai-analysis-stock?symbol=X&horizon=all` | Tek hisse, yakın/uzak vade | 10 dk (anahtar bazlı) |
 | `POST /api/ai-portfolio-watch` | Portföy zirve/düşüş riski (JSON) | 4 dk (anahtar + portföy bazlı) |
@@ -257,8 +291,9 @@ server.js            HTTP sunucusu + API proxy + önbellek (Node, birincil)
 server.py            Temel API'nin Python stdlib sürümü (yedek; hesap/senkron yok)
 lib/env.js           Bağımlılıksız .env yükleyici
 lib/db.js            Hesap veritabanı (node:sqlite; kullanıcı/oturum/varlık/favori/
-                     bildirim/ayar)
+                     bildirim/ayar + sanal portföy tabloları)
 lib/auth.js          Şifre hash, oturum çerezi, AES-256-GCM AI anahtarı
+lib/sim.js           AI sanal portföy motoru + saatlik zamanlayıcı + haftalık rapor
 lib/ai.js            AI istemcisi (OpenAI uyumlu tüm sağlayıcılar; terms akışı)
 lib/yahoo.js         Yahoo Finance istemcisi
 lib/gold.js          Altın kaynağı (Truncgil Finans + Yahoo yedek)
@@ -268,7 +303,7 @@ data/bist100.js      BIST100 sembol listesi (tek kaynak)
 public/index.html    Arayüz iskeleti
 public/styles.css    Temel karanlık tema
 public/glass.css     Glassmorphism tema katmanı
-public/app.js        İstemci mantığı + canvas mum grafiği + AI/portföy + takip
+public/app.js        İstemci mantığı + canvas mum grafiği + AI/portföy + takip + simülasyon
 public/manifest.webmanifest  PWA manifesti
 public/sw.js         Service worker (uygulama kabuğu önbelleği)
 public/icons/        PWA ikonları (192/512 PNG)
@@ -298,6 +333,13 @@ docs/                Ekran görüntüleri (README)
   dayanır; geçmiş veriye dayalı tahmindir, kesin satış garantisi vermez.
 - AI portföy kontrolü varsayılan 15 dakikada birdir ve API kotası harcar;
   ayarlardan sıklık değiştirilebilir veya kapatılabilir.
+- **AI Portföy simülasyonu** 5.000 TL ile bir kez başlar; bütçe sıfırlanmaz,
+  kâr/zarar birleşir. Cuma 18:30'da haftalık rapor kapanır, pozisyonlar devam eder.
+- Simülasyon borsa açıkken 10:05–17:05 arası saat başı karar verir (günde 8).
+  Sunucu otomatik çalışması için `node server.js` açık ve AI anahtarı **hesaba
+  kayıtlı** olmalıdır; tarayıcı anahtarı yalnızca manuel karar için yeterlidir.
+- Simülasyon long-only ve komisyonsuzdur; gerçek emir göndermez. Sanal işlem ve
+  haftalık sonuçlar yatırım tavsiyesi değildir.
 - AI API çağrıları için internet erişimi zorunludur.
 - Uygulamayı başka kullanıcılara açarken **HTTPS** kullanın; API anahtarı AI
   isteklerinde başlık olarak taşınır ve sunucuda kalıcı saklanmaz.

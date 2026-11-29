@@ -49,6 +49,10 @@
         🔔 <span id="notifyLabel">Takip</span>
         <span id="notifyBadge" class="badge notify-badge" hidden>0</span>
       </button>
+      <button id="simBtn" class="btn btn-sim" title="AI sanal portföy (paper trading)">
+        🤖 AI Portföy
+        <span id="simPnlBadge" class="badge sim-pnl-badge" hidden>0%</span>
+      </button>
       <button id="refreshBtn" class="btn" title="Verileri yenile">⟳</button>
     </div>
   </header>
@@ -406,6 +410,66 @@
         <div class="notify-hint">
           Uyarılar bilgilendirme amaçlıdır; yatırım tavsiyesi değildir. AI kontrolü
           API kotanızdan kullanır.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Portfoy - sanal islem simulasyonu -->
+  <div id="simModal" class="modal hidden">
+    <div class="modal-box sim-box">
+      <div class="modal-head">
+        <div>
+          <h3>🤖 AI Portföy <span class="sim-tag">SANAL</span></h3>
+          <span id="simSub" class="muted">5.000 ₺ sanal bütçe · gerçek emir gönderilmez</span>
+        </div>
+        <div class="sim-head-actions">
+          <button id="simRefreshBtn" class="btn" title="Yenile">↻</button>
+          <button id="simClose" class="btn" title="Kapat">✕</button>
+        </div>
+      </div>
+
+      <div id="simGuest" class="sim-guest" style="display:none;">
+        <div class="sim-empty-icon">🤖</div>
+        <b>AI Portföy için giriş yapın</b>
+        <span class="muted">Sanal portföy hesabınıza bağlıdır ve sunucu tarafında çalışır.</span>
+        <button id="simLoginBtn" class="btn btn-ai" type="button">Giriş / Kayıt</button>
+      </div>
+
+      <div id="simContent" class="sim-content" style="display:none;">
+        <div id="simStatusBar" class="sim-status-bar"></div>
+        <div id="simKeyNotice" class="sim-key-notice" style="display:none;"></div>
+
+        <div id="simIntro" class="sim-intro" style="display:none;">
+          <div class="sim-empty-icon">📈</div>
+          <b>5.000 ₺ ile sanal deney</b>
+          <span class="muted">
+            AI, BIST100 içinden seçtiği hisseleri alıp satar. Borsa açıkken saat başı
+            karar verir; Cuma günü haftalık kâr/zarar raporu çıkar. Gerçek emir
+            gönderilmez.
+          </span>
+          <button id="simStartBtn" class="btn btn-ai" type="button">Simülasyonu Başlat</button>
+        </div>
+
+        <div id="simStats" class="sim-stats"></div>
+
+        <div id="simTabs" class="sim-tabs" style="display:none;">
+          <button class="sim-tab active" data-sim-tab="sim-positions">Portföy</button>
+          <button class="sim-tab" data-sim-tab="sim-trades">İşlemler</button>
+          <button class="sim-tab" data-sim-tab="sim-decisions">Kararlar</button>
+          <button class="sim-tab" data-sim-tab="sim-weeks">Haftalık</button>
+        </div>
+
+        <div id="sim-positions" class="sim-tab-panel active"></div>
+        <div id="sim-trades" class="sim-tab-panel"></div>
+        <div id="sim-decisions" class="sim-tab-panel"></div>
+        <div id="sim-weeks" class="sim-tab-panel"></div>
+
+        <div id="simControls" class="sim-controls"></div>
+
+        <div class="sim-disclaimer">
+          Sanal (paper) işlemdir; gerçek emir gönderilmez. Sonuçlar bilgilendirme
+          amaçlıdır, yatırım tavsiyesi değildir.
         </div>
       </div>
     </div>
