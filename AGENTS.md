@@ -1,4 +1,4 @@
-# BIST100 Analist V2.3.1 — agent instructions
+# BIST100 Analist V2.4 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -71,7 +71,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   anahtari, AI pencereleri, grafikten varlik ekleme, hesap/senkron, takip
   bildirimleri, AI portfoy kontrolu ve sanal islem penceresi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-6`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-7`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -93,7 +93,10 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   Kullanici bazli takip bildirimleri
 - `GET/PUT /api/notification-settings` — Takip/AI kontrol ayarlari
 - `GET /api/sim` — Sanal portfoy durumu (pozisyon/islem/karar/hafta)
-- `POST /api/sim/start` — 5.000 TL sanal portfoyu baslat
+- `POST /api/sim/start` — Ayarlanabilir butceyle (1.000–1.000.000 TL) sanal
+  portfoyu baslat
+- `POST /api/sim/settings` — Karar sikligini degistir (15/30/60/120/240 dk)
+- `POST /api/sim/reset` — Sanal gecmisi silip yeni butce/siklikla baslat
 - `POST /api/sim/toggle` — Sanal portfoyu duraklat/devam ettir
 - `POST /api/sim/run` — Manuel AI al/sat karari (rate limit 30 sn)
 - `GET /api/ai-analysis` — Piyasa analizi (10 dk, anahtar bazli)
@@ -120,8 +123,13 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   ayarlanabilir 5-60 dk) ve yalnizca uygulama acikken calisir. Otomatik kontrol
   **is gunleri 10:00-18:00** ve taze kotasyon (`marketTime` bugun) varsa calisir;
   gece/tatilde AI cagrisi yapmaz. Manuel kontrol her zaman calisir.
-- Sanal portfoy (`lib/sim.js`) sunucu zamanlayicisiyla 10:05–17:05 arasi saat
-  basi (8 karar/gun) calisir; uygulama kapaliyken de sunucu aciksa devam eder.
+- Sanal portfoy (`lib/sim.js`) sunucu zamanlayicisiyla 10:05–17:55 arasi,
+  hesabin `interval_min` degerine gore karar verir (15/30/60/120/240 dk;
+  varsayilan 60). Gunun ilk karari 10:05; sonraki kararlar son karar + interval.
+  Gun ici baslatilirsa ilk tick'te, seans disinda ise sonraki is gunu 10:05'te
+  calisir. Uygulama kapaliyken de sunucu aciksa devam eder.
+- Sanal butce baslangicta veya `POST /api/sim/reset` ile 1.000–1.000.000 TL
+  arasinda secilebilir; reset sim pozisyon/islem/karar/hafta verisini siler.
   Otomatik kararlar icin AI anahtari **hesaba kayitli** olmalidir; tarayici
   anahtari yalnizca manuel `/api/sim/run` icin yeterlidir.
 - Simulasyon karari icin XU100 kotasyon tarihi bugun ve 45 dk'dan taze olmali;

@@ -1446,6 +1446,12 @@ function renderSim() {
       '"></span>' +
       (s.enabled ? 'Otomatik çalışıyor' : 'Duraklatıldı') +
       '</span>',
+    '<span class="sim-status-item">Başlangıç: <b>' +
+      fmtPrice(s.initialCash) +
+      ' ₺</b></span>',
+    '<span class="sim-status-item">Sıklık: <b>' +
+      (Number(s.intervalMin) || 60) +
+      ' dk</b></span>',
     '<span class="sim-status-item">Son karar: <b>' +
       escHtml(fmtSimDate(lastDecisionAt)) +
       '</b></span>',
@@ -1803,22 +1809,123 @@ function renderSimControls(s) {
     el.innerHTML = '';
     return;
   }
+  const interval = Number(s.intervalMin) || 60;
+  const intervalOptions = [
+    [15, '15 dakika'],
+    [30, '30 dakika'],
+    [60, '1 saat'],
+    [120, '2 saat'],
+    [240, '4 saat']
+  ]
+    .map(
+      ([value, label]) =>
+        '<option value="' +
+        value +
+        '"' +
+        (value === interval ? ' selected' : '') +
+        '>' +
+        label +
+        '</option>'
+    )
+    .join('');
+
   el.innerHTML =
-    '<div class="sim-actions" style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<div class="sim-settings-row">' +
+    '<label class="sim-setting">Karar sıklığı<select id="simInterval">' +
+    intervalOptions +
+    '</select></label>' +
+    '<span class="sim-budget-info">Başlangıç bütçesi: <b>' +
+    fmtPrice(s.initialCash) +
+    ' ₺</b></span>' +
+    '<button id="simResetBtn" class="btn" type="button">Yeni Simülasyon</button>' +
+    '</div>' +
+    '<div class="sim-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
     '<button id="simToggleBtn" class="btn" type="button">' +
     (s.enabled ? '⏸ Duraklat' : '▶ Devam Et') +
     '</button>' +
     '<button id="simRunBtn" class="btn btn-ai" type="button">⚡ Şimdi Karar Ver</button>' +
     '</div>' +
-    '<span class="muted">Otomatik: iş günleri 10:05–17:05, saat başı · Cuma 18:30 haftalık rapor</span>';
+    '<span class="muted" style="display:block;margin-top:6px;">Otomatik: iş günleri 10:05–17:55, seçilen sıklıkta · Cuma 18:30 haftalık rapor · sıklaştıkça AI kotası artar</span>';
+
   const toggle = document.getElementById('simToggleBtn');
   const run = document.getElementById('simRunBtn');
+  const intervalSelect = document.getElementById('simInterval');
+  const reset = document.getElementById('simResetBtn');
   if (toggle) toggle.addEventListener('click', simToggle);
   if (run) run.addEventListener('click', simRunNow);
+  if (intervalSelect) {
+    intervalSelect.addEventListener('change', () =>
+      simSetInterval(Number(intervalSelect.value))
+    );
+  }
+  if (reset) reset.addEventListener('click', simReset);
+}
+
+async function simSetInterval(intervalMin) {
+  const s = state.sim;
+  if (!s) return;
+  try {
+    const res = await fetch('/api/sim/settings', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ intervalMin })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Karar sıklığı güncellenemedi');
+    state.sim = data.state || state.sim;
+    renderSim();
+  } catch (e) {
+    alert('Karar sıklığı güncellenemedi: ' + e.message);
+    renderSim();
+  }
+}
+
+async function simReset() {
+  const s = state.sim;
+  if (!s) return;
+  const current = Math.round(Number(s.initialCash) || 5000);
+  const input = window.prompt(
+    'Yeni başlangıç bütçesi (tam sayı TL, 1.000–1.000.000):',
+    String(current)
+  );
+  if (input == null) return;
+  const cash = Number(String(input).replace(/[^\d]/g, ''));
+  if (!isFinite(cash) || cash < 1000 || cash > 1000000) {
+    alert('Bütçe 1.000 ile 1.000.000 TL arasında olmalı.');
+    return;
+  }
+  const ok = window.confirm(
+    'Mevcut sanal portföy, tüm işlemler ve haftalık geçmiş silinecek.\n\n' +
+      nf2.format(cash) +
+      ' ₺ ile yeni simülasyon başlatılsın mı?'
+  );
+  if (!ok) return;
+  try {
+    const res = await fetch('/api/sim/reset', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ initialCash: cash, intervalMin: s.intervalMin })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Simülasyon sıfırlanamadı');
+    state.sim = data.state || state.sim;
+    updateSimBadge();
+    renderSim();
+  } catch (e) {
+    alert('Yeni simülasyon başlatılamadı: ' + e.message);
+  }
 }
 
 async function simStart() {
   const btn = document.getElementById('simStartBtn');
+  const budgetInput = document.getElementById('simBudget');
+  const cash = Number(budgetInput ? budgetInput.value : 5000);
+  if (!isFinite(cash) || cash < 1000 || cash > 1000000) {
+    alert('Başlangıç bütçesi 1.000 ile 1.000.000 TL arasında olmalı.');
+    return;
+  }
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Başlatılıyor…';
@@ -1828,7 +1935,7 @@ async function simStart() {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: '{}'
+      body: JSON.stringify({ initialCash: cash })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Simülasyon başlatılamadı');

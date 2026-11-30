@@ -39,19 +39,19 @@
       <button id="aiBtn" class="btn btn-ai" title="Yapay zeka analiz">
         🤖 AI Analiz
       </button>
-      <button id="apiKeyBtn" class="btn btn-key" title="AI API anahtarı ayarları">
-        🔑 API <span id="apiKeyDot" class="key-dot"></span>
-      </button>
-      <button id="accountBtn" class="btn btn-account" title="Hesap">
-        👤 <span id="accountLabel">Giriş</span>
+      <button id="simBtn" class="btn btn-sim" title="AI sanal portföy (paper trading)">
+        🤖 AI Portföy
+        <span id="simPnlBadge" class="badge sim-pnl-badge" hidden>0%</span>
       </button>
       <button id="notifyBtn" class="btn btn-notify" title="Takip ve bildirimler">
         🔔 <span id="notifyLabel">Takip</span>
         <span id="notifyBadge" class="badge notify-badge" hidden>0</span>
       </button>
-      <button id="simBtn" class="btn btn-sim" title="AI sanal portföy (paper trading)">
-        🤖 AI Portföy
-        <span id="simPnlBadge" class="badge sim-pnl-badge" hidden>0%</span>
+      <button id="apiKeyBtn" class="btn btn-key" title="AI API anahtarı ayarları">
+        🔑 API <span id="apiKeyDot" class="key-dot"></span>
+      </button>
+      <button id="accountBtn" class="btn btn-account" title="Hesap">
+        👤 <span id="accountLabel">Giriş</span>
       </button>
       <button id="refreshBtn" class="btn" title="Verileri yenile">⟳</button>
     </div>
@@ -422,7 +422,7 @@
       <div class="modal-head">
         <div>
           <h3>🤖 AI Portföy <span class="sim-tag">SANAL</span></h3>
-          <span id="simSub" class="muted">5.000 ₺ sanal bütçe · gerçek emir gönderilmez</span>
+          <span id="simSub" class="muted">Ayarlanabilir sanal bütçe · gerçek emir gönderilmez</span>
         </div>
         <div class="sim-head-actions">
           <button id="simRefreshBtn" class="btn" title="Yenile">↻</button>
@@ -443,12 +443,16 @@
 
         <div id="simIntro" class="sim-intro" style="display:none;">
           <div class="sim-empty-icon">📈</div>
-          <b>5.000 ₺ ile sanal deney</b>
+          <b>Sanal bütçe ile deney</b>
           <span class="muted">
-            AI, BIST100 içinden seçtiği hisseleri alıp satar. Borsa açıkken saat başı
-            karar verir; Cuma günü haftalık kâr/zarar raporu çıkar. Gerçek emir
+            AI, BIST100 içinden seçtiği hisseleri alıp satar. Borsa açıkken seçtiğiniz
+            sıklıkta karar verir; Cuma günü haftalık kâr/zarar raporu çıkar. Gerçek emir
             gönderilmez.
           </span>
+          <label class="sim-budget-label">Başlangıç bütçesi (₺)
+            <input id="simBudget" class="sim-budget-input" type="number" min="1000" max="1000000" step="1000" value="5000" />
+          </label>
+          <span class="sim-budget-hint muted">Varsayılan 5.000 ₺ · 1.000–1.000.000 ₺ arası</span>
           <button id="simStartBtn" class="btn btn-ai" type="button">Simülasyonu Başlat</button>
         </div>
 

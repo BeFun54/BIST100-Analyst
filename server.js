@@ -1369,13 +1369,64 @@ async function handleApi(req, res, urlObj) {
     if (!accountsAvailable(res)) return;
     const user = requireUser(req, res);
     if (!user) return;
+    let body = {};
     try {
-      sim.startSim(user.id, 5000);
+      body = await readBody(req);
+    } catch (_) {
+      body = {};
+    }
+    try {
+      sim.startSim(user.id, body.initialCash, body.intervalMin);
       return sendJson(res, 200, { ok: true, state: await simStatePayload(user.id) });
     } catch (e) {
-      return sendJson(res, 500, {
-        error: 'Simulasyon baslatilamadi',
-        detail: String((e && e.message) || e)
+      return sendJson(res, 400, {
+        error: String((e && e.message) || 'Simulasyon baslatilamadi')
+      });
+    }
+  }
+
+  if (p === '/api/sim/settings') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    let body = {};
+    try {
+      body = await readBody(req);
+    } catch (_) {
+      body = {};
+    }
+    try {
+      sim.setSimInterval(user.id, body.intervalMin);
+      return sendJson(res, 200, { ok: true, state: await simStatePayload(user.id) });
+    } catch (e) {
+      return sendJson(res, 400, {
+        error: String((e && e.message) || 'Karar sikligi guncellenemedi')
+      });
+    }
+  }
+
+  if (p === '/api/sim/reset') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    let body = {};
+    try {
+      body = await readBody(req);
+    } catch (_) {
+      body = {};
+    }
+    try {
+      sim.resetSim(user.id, body.initialCash, body.intervalMin);
+      return sendJson(res, 200, { ok: true, state: await simStatePayload(user.id) });
+    } catch (e) {
+      return sendJson(res, 400, {
+        error: String((e && e.message) || 'Simulasyon sifirlanamadi')
       });
     }
   }
@@ -1436,8 +1487,6 @@ async function handleApi(req, res, urlObj) {
     if (!hasAiKey(overrides)) return aiKeyRequired(res);
     try {
       const result = await sim.runForUser(user.id, { overrides, manual: true });
-      const slot = sim._test.currentSlotKey(sim._test.istanbulParts());
-      if (slot) db.setSimRunStatus(user.id, slot, null);
       const payload = Object.assign({}, result);
       delete payload.state;
       return sendJson(res, 200, {

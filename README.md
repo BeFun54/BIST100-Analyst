@@ -1,22 +1,30 @@
-# BIST100 Analist V2.3.1
+# BIST100 Analist V2.4
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu** ve haber destekli
 **yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.3.1 — Token Tasarrufu ve Veritabanı Taşıma](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.3.1)
+**Son sürüm:** [v2.4.0 — Ayarlanabilir Bütçe ve Dinamik Karar Sıklığı](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.4.0)
 
-## V2.3.1 yenilikleri
+## V2.4 yenilikleri
 
+- **Ayarlanabilir sanal bütçe**: 1.000–1.000.000 TL arası (varsayılan 5.000).
+  “Yeni Simülasyon” ile bütçe değiştirilebilir; mevcut sanal geçmiş sıfırlanır.
+- **Dinamik karar sıklığı**: 15 / 30 / 60 / 120 / 240 dakika; varsayılan 60.
+  Simülasyon penceresinden anında değiştirilebilir; sonraki AI kararı yeni
+  sıklığa göre planlanır.
+- **Üst çubuk yeniden düzenlendi**: arama → favoriler → varlıklar → formasyon →
+  AI analiz → AI portföy → takip → API → hesap → yenile.
 - **Token tasarrufu**: Otomatik AI kontrolleri yalnızca iş günleri ve taze piyasa
   verisi varken çalışır. Gece, hafta sonu ve tatilde AI çağrısı yapılmaz.
 - **Veritabanı taşıma aracı**: `Veritabani Aktar.bat` ile hesap veritabanı ve
   şifreli AI anahtarı başka bilgisayara güvenle taşınır; mevcut veri yedeklenir.
 
-- **AI Portföy (sanal işlem)**: 5.000 TL sanal bütçeyle, long-only ve
+- **AI Portföy (sanal işlem)**: ayarlanabilir sanal bütçeyle, long-only ve
   komisyonsuz olarak AI'nın kendi kararlarıyla alıp sattığı deney penceresi.
-  Saat başı karar, işlem geçmişi, karar gerekçeleri ve haftalık kâr/zarar raporu.
+  Seçilen sıklıkta karar, işlem geçmişi, karar gerekçeleri ve haftalık kâr/zarar
+  raporu.
 - **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır; Cuma raporu
   alınır, pozisyonlar satılmaz. Gerçek emir gönderilmez.
 
@@ -172,10 +180,14 @@ sert düşüş kontrolleri AI kotası harcamaz (60 saniyede bir).
 Üst çubuktaki **🤖 AI Portföy** düğmesi, gerçek emir göndermeyen bir paper
 trading deneyi açar:
 
-- **5.000 TL sanal bütçe**, long-only, komisyonsuz, tam sayı lot. Açığa satış
-  ve kaldıraç yoktur. AI, tüm BIST100 içinden istediği hisseyi seçebilir.
-- **Saat başı karar**: borsa açıkken 10:05–17:05 arası günde 8 karar. AI her
-  kararda alır, satar veya nakit tutar; gerekçesini ve güvenini yazar.
+- **Ayarlanabilir sanal bütçe**: 1.000–1.000.000 TL arası (varsayılan 5.000),
+  long-only, komisyonsuz, tam sayı lot. Açığa satış ve kaldıraç yoktur. AI, tüm
+  BIST100 içinden istediği hisseyi seçebilir.
+- **Dinamik karar sıklığı**: 15 / 30 / 60 / 120 / 240 dakika (varsayılan 60).
+  Borsa açıkken 10:05–17:55 arasında seçilen sıklıkta karar verir. AI her kararda
+  alır, satar veya nakit tutar; gerekçesini ve güvenini yazar.
+- **Yeni Simülasyon**: Mevcut sanal portföyü, işlemleri ve haftalık geçmişi
+  sıfırlayıp farklı bir başlangıç bütçesiyle yeniden başlatır.
 - **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır. Cuma 18:30'da
   haftalık rapor kapanır; pozisyonlar satılmaz, sonraki haftaya devam eder.
 - **Ayrı pencere**: Portföy, İşlemler, Kararlar ve Haftalık sekmeleri. Her
@@ -298,7 +310,9 @@ APP_SECRET=uzun-rastgele-bir-anahtar
 | `POST /api/notifications/read` | Bildirimleri okundu işaretle | — |
 | `GET/PUT /api/notification-settings` | Takip/AI kontrol ayarları | — |
 | `GET /api/sim` | Sanal portföy durumu, işlemler, kararlar, haftalık rapor | — |
-| `POST /api/sim/start` | 5.000 TL sanal simülasyonu başlat | — |
+| `POST /api/sim/start` | Ayarlanabilir bütçeyle sanal simülasyonu başlat | — |
+| `POST /api/sim/settings` | Karar sıklığını değiştir (15/30/60/120/240 dk) | — |
+| `POST /api/sim/reset` | Yeni bütçeyle simülasyonu sıfırla | — |
 | `POST /api/sim/toggle` | Simülasyonu duraklat / devam ettir | — |
 | `POST /api/sim/run` | Manuel AI al/sat kararı | — |
 | `GET /api/ai-analysis` | Haber + formasyon destekli piyasa analizi | 10 dk (anahtar bazlı) |
@@ -363,11 +377,13 @@ veritabani-aktar.ps1 Veritabanı taşıma betiği (yedek + doğrulama + sunucu)
   ayarlardan sıklık değiştirilebilir veya kapatılabilir. **Otomatik kontrol
   yalnızca iş günleri 10:00–18:00 arasında ve taze kotasyon varken çalışır**;
   gece/tatilde token harcamaz. Manuel kontrol her zaman yapılabilir.
-- **AI Portföy simülasyonu** 5.000 TL ile bir kez başlar; bütçe sıfırlanmaz,
-  kâr/zarar birleşir. Cuma 18:30'da haftalık rapor kapanır, pozisyonlar devam eder.
-- Simülasyon borsa açıkken 10:05–17:05 arası saat başı karar verir (günde 8).
-  Sunucu otomatik çalışması için `node server.js` açık ve AI anahtarı **hesaba
-  kayıtlı** olmalıdır; tarayıcı anahtarı yalnızca manuel karar için yeterlidir.
+- **AI Portföy simülasyonu** varsayılan 5.000 TL ile başlar; bütçe 1.000–1.000.000
+  TL arasında seçilebilir ve “Yeni Simülasyon” ile değiştirilebilir. Kâr/zarar
+  birleşir; Cuma 18:30'da haftalık rapor kapanır, pozisyonlar devam eder.
+- Simülasyon borsa açıkken 10:05–17:55 arasında **seçilen sıklıkta** karar verir
+  (15/30/60/120/240 dk; varsayılan 60). Sıklaştıkça AI kotası artar. Sunucu
+  otomatik çalışması için `node server.js` açık ve AI anahtarı **hesaba kayıtlı**
+  olmalıdır; tarayıcı anahtarı yalnızca manuel karar için yeterlidir.
 - Simülasyon long-only ve komisyonsuzdur; gerçek emir göndermez. Sanal işlem ve
   haftalık sonuçlar yatırım tavsiyesi değildir.
 - AI API çağrıları için internet erişimi zorunludur.
