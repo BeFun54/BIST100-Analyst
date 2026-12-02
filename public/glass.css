@@ -1409,6 +1409,49 @@ body::before {
 }
 .sim-tab-panel.active { display: block; }
 
+.sim-view-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+.sim-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sim-view-btn:hover { color: var(--text); }
+.sim-view-btn.active {
+  color: var(--text);
+  background: rgba(94, 167, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(94, 167, 255, 0.3);
+}
+.sim-approved-note {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #cfe3ff;
+  background: rgba(94, 167, 255, 0.07);
+  border: 1px solid rgba(94, 167, 255, 0.22);
+}
+.sim-section-title {
+  margin: 12px 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .sim-table-wrap {
   overflow-x: auto;
   border-radius: 12px;

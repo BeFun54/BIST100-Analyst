@@ -64,6 +64,7 @@ const state = {
   aiWatchTimer: null,
   sim: null,
   ticketDecisionId: null,
+  simPortfolioView: 'approved',
   openSymbol: null,
   range: '1y',
   favOnly: false,
@@ -1490,16 +1491,63 @@ function renderSim() {
 
   renderSimStats(s);
   renderSimPositions(s);
+  renderSimApproved(s);
   renderSimTrades(s);
   renderSimDecisions(s);
   renderSimTickets(s);
   renderSimWeeks(s);
+  renderSimPortfolioView();
   renderSimControls(s);
 }
 
 function renderSimStats(s) {
   const elStats = document.getElementById('simStats');
   if (!elStats) return;
+
+  if (state.simPortfolioView === 'approved') {
+    const ap = s.approvedPortfolio || {
+      cost: 0,
+      value: 0,
+      pnl: 0,
+      pnlPct: 0,
+      realizedPnl: 0,
+      count: 0
+    };
+    const items = [
+      { label: 'Onaylanan Maliyet', value: fmtPrice(ap.cost) + ' ₺', cls: '' },
+      { label: 'Güncel Değer', value: fmtPrice(ap.value) + ' ₺', cls: '' },
+      {
+        label: 'Açık K/Z',
+        value: signedPrice(ap.pnl) + ' ₺',
+        sub: fmtPct(ap.pnlPct),
+        cls: cls(ap.pnl)
+      },
+      {
+        label: 'Gerçekleşen K/Z',
+        value: signedPrice(ap.realizedPnl) + ' ₺',
+        cls: cls(ap.realizedPnl)
+      },
+      { label: 'Onaylı İşlem', value: nf0.format(ap.count || 0), cls: '' }
+    ];
+    elStats.innerHTML = items
+      .map(
+        (it) =>
+          '<div class="sim-stat"><span class="sim-stat-label">' +
+          it.label +
+          '</span><span class="sim-stat-value ' +
+          (it.cls || '') +
+          '">' +
+          it.value +
+          '</span>' +
+          (it.sub
+            ? '<span class="sim-stat-sub ' + (it.cls || '') + '">' + it.sub + '</span>'
+            : '') +
+          '</div>'
+      )
+      .join('');
+    return;
+  }
+
   const week = s.currentWeek || {};
   const items = [
     { label: 'Toplam Varlık', value: fmtPrice(s.equity) + ' ₺', cls: '' },
@@ -1537,7 +1585,7 @@ function renderSimStats(s) {
 }
 
 function renderSimPositions(s) {
-  const el = document.getElementById('sim-positions');
+  const el = document.getElementById('simPaperView');
   if (!el) return;
   if (!s.positions || !s.positions.length) {
     el.innerHTML =
@@ -1590,6 +1638,133 @@ function renderSimPositions(s) {
     '<th class="num">Günlük</th></tr></thead><tbody>' +
     rows +
     '</tbody></table></div>';
+}
+
+function renderSimApproved(s) {
+  const el = document.getElementById('simApprovedView');
+  if (!el) return;
+  const ap =
+    s.approvedPortfolio ||
+    { positions: [], trades: [], cost: 0, value: 0, pnl: 0, pnlPct: 0, realizedPnl: 0, count: 0 };
+
+  if (!ap.positions.length && !ap.trades.length) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Henüz onayladığınız fiş yok.</b><br>' +
+      'Emir Fişi sekmesinde “✓ Aynen yapıldı” veya “≈ Farklı fiyat/adet” işaretlediğiniz fişler burada portföy olarak görünür.<br>' +
+      'AI’nın sanal portföyü için “AI Sanal” görünümüne geçin.</div>';
+    return;
+  }
+
+  const posRows = ap.positions.length
+    ? ap.positions
+        .map(
+          (p) =>
+            '<tr>' +
+            '<td><span class="sim-sym" title="' +
+            escHtml(p.name || '') +
+            '">' +
+            escHtml(p.symbol) +
+            '</span></td>' +
+            '<td class="num">' +
+            nf0.format(p.qty) +
+            '</td>' +
+            '<td class="num">' +
+            fmtPrice(p.avgCost) +
+            ' ₺</td>' +
+            '<td class="num">' +
+            fmtPrice(p.price) +
+            ' ₺</td>' +
+            '<td class="num">' +
+            fmtPrice(p.value) +
+            ' ₺</td>' +
+            '<td class="num sim-pnl ' +
+            cls(p.pnl) +
+            '">' +
+            signedPrice(p.pnl) +
+            ' ₺<br><small>' +
+            fmtPct(p.pnlPct) +
+            '</small></td>' +
+            '<td class="num sim-pnl ' +
+            cls(p.dayChangePercent) +
+            '">' +
+            fmtPct(p.dayChangePercent) +
+            '</td>' +
+            '</tr>'
+        )
+        .join('')
+    : '<tr><td colspan="7" class="sim-empty">Açık pozisyon yok.</td></tr>';
+
+  const tradeRows = ap.trades
+    .map(
+      (t) =>
+        '<tr>' +
+        '<td>' +
+        fmtSimDate(t.createdAt) +
+        '</td>' +
+        '<td><span class="sim-side ' +
+        (t.side === 'sell' ? 'sell' : 'buy') +
+        '">' +
+        (t.side === 'sell' ? 'SAT' : 'AL') +
+        '</span></td>' +
+        '<td><span class="sim-sym">' +
+        escHtml(t.symbol) +
+        '</span></td>' +
+        '<td class="num">' +
+        nf0.format(t.qty) +
+        '</td>' +
+        '<td class="num">' +
+        fmtPrice(t.price) +
+        ' ₺</td>' +
+        '<td class="num">' +
+        fmtPrice(t.amount) +
+        ' ₺</td>' +
+        '<td class="num sim-pnl ' +
+        cls(t.realizedPnl) +
+        '">' +
+        (t.realizedPnl == null ? '—' : signedPrice(t.realizedPnl) + ' ₺') +
+        '</td>' +
+        '<td><span class="sim-reason" title="' +
+        escHtml(t.note || '') +
+        '">' +
+        escHtml(t.note || '') +
+        '</span></td>' +
+        '</tr>'
+    )
+    .join('');
+
+  el.innerHTML =
+    '<div class="sim-approved-note">Yalnızca <b>“Aynen yapıldı”</b> ve <b>“Farklı fiyat/adet”</b> işaretlediğiniz fişler. Midas hesabınızın tamamı değildir; onayladığınız fiyatlar esas alınır.</div>' +
+    '<div class="sim-section-title">Pozisyonlar</div>' +
+    '<div class="sim-table-wrap"><table class="sim-table">' +
+    '<thead><tr><th>Hisse</th><th class="num">Net Adet</th><th class="num">Onay Ort.</th>' +
+    '<th class="num">Güncel</th><th class="num">Değer</th><th class="num">K/Z</th>' +
+    '<th class="num">Günlük</th></tr></thead><tbody>' +
+    posRows +
+    '</tbody></table></div>' +
+    '<div class="sim-section-title">Onaylı İşlemler</div>' +
+    (ap.trades.length
+      ? '<div class="sim-table-wrap"><table class="sim-table">' +
+        '<thead><tr><th>Zaman</th><th>İşlem</th><th>Hisse</th><th class="num">Adet</th>' +
+        '<th class="num">Onay Fiyatı</th><th class="num">Tutar</th><th class="num">K/Z</th>' +
+        '<th>Not</th></tr></thead><tbody>' +
+        tradeRows +
+        '</tbody></table></div>'
+      : '<div class="sim-empty">Henüz onaylı işlem yok.</div>');
+}
+
+function renderSimPortfolioView() {
+  const approved = document.getElementById('simApprovedView');
+  const paper = document.getElementById('simPaperView');
+  const isApproved = state.simPortfolioView !== 'paper';
+  if (approved) approved.style.display = isApproved ? 'block' : 'none';
+  if (paper) paper.style.display = isApproved ? 'none' : 'block';
+  document.querySelectorAll('.sim-view-btn').forEach((btn) => {
+    btn.classList.toggle(
+      'active',
+      btn.dataset.simView === (isApproved ? 'approved' : 'paper')
+    );
+  });
+  if (state.sim) renderSimStats(state.sim);
 }
 
 function renderSimTrades(s) {
@@ -5314,6 +5489,12 @@ async function init() {
   document.getElementById('simStartBtn').addEventListener('click', simStart);
   document.querySelectorAll('.sim-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchSimTab(tab.dataset.simTab));
+  });
+  document.querySelectorAll('.sim-view-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.simPortfolioView = btn.dataset.simView === 'paper' ? 'paper' : 'approved';
+      renderSimPortfolioView();
+    });
   });
 
   // AI Analiz butonu

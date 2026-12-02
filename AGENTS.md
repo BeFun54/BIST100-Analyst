@@ -1,4 +1,4 @@
-# BIST100 Analist V2.6 — agent instructions
+# BIST100 Analist V2.7 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -72,7 +72,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
   emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-9`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-10`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -93,7 +93,8 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - `GET/POST/DELETE /api/notifications`, `POST /api/notifications/read` —
   Kullanici bazli takip bildirimleri
 - `GET/PUT /api/notification-settings` — Takip/AI kontrol ayarlari
-- `GET /api/sim` — Sanal portfoy durumu (pozisyon/islem/karar/hafta)
+- `GET /api/sim` — Sanal portfoy durumu (pozisyon/islem/karar/hafta) +
+  `ticketMarks` + `approvedPortfolio`
 - `POST /api/sim/start` — Ayarlanabilir butceyle (1.000–1.000.000 TL) sanal
   portfoyu baslat
 - `POST /api/sim/settings` — Karar sikligini degistir (15/30/60/120/240 dk)
@@ -148,6 +149,12 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   amaclidir; sanal portfoyu degistirmez. `deleteSimData` bu tabloyu da temizler.
 - Fisi kararlari arasinda gezinme istemci tarafinda `state.ticketDecisionId` ile
   yapilir; secili karar yoksa en yeni gecerli karar secilir.
+- AI Portfoy > Portfoy sekmesi iki gorunumludur: **Onayladiklarim** (varsayilan)
+  ve **AI Sanal**. Onayladiklarim `sim_ticket_marks` icindeki `done`/`different`
+  isaretlerinden `lib/sim.js: buildApprovedPortfolio` ile uretilir; aynen
+  isaretlerde fis fiyat/adedi, farkli isaretlerde `actual_price`/`actual_qty`
+  kullanilir. Midas hesabinin tamami degildir; sanal portfoyu degistirmez.
+  `state.simPortfolioView` istemcide secili gorunumu tutar.
 - Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
   haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
   lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.

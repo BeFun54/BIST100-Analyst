@@ -466,7 +466,14 @@
           <button class="sim-tab" data-sim-tab="sim-weeks">Haftalık</button>
         </div>
 
-        <div id="sim-positions" class="sim-tab-panel active"></div>
+        <div id="sim-positions" class="sim-tab-panel active">
+          <div class="sim-view-toggle" role="tablist">
+            <button type="button" class="sim-view-btn active" data-sim-view="approved">Onayladıklarım</button>
+            <button type="button" class="sim-view-btn" data-sim-view="paper">AI Sanal</button>
+          </div>
+          <div id="simApprovedView"></div>
+          <div id="simPaperView" style="display:none;"></div>
+        </div>
         <div id="sim-trades" class="sim-tab-panel"></div>
         <div id="sim-decisions" class="sim-tab-panel"></div>
         <div id="sim-tickets" class="sim-tab-panel"></div>

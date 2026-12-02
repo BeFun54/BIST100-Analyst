@@ -1,12 +1,31 @@
-# BIST100 Analist V2.6
+# BIST100 Analist V2.7
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
-fişi ve fiş takibi** ve haber destekli **yapay zeka analizlerini** tek ekranda
-birleştiren web uygulaması.
+fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy** ve haber
+destekli **yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.6.0 — Midas Fiş Takibi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.6.0)
+**Son sürüm:** [v2.7.0 — Onayladığım Portföy](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.7.0)
+
+## V2.7 yenilikleri
+
+- **Onayladığım portföy**: AI Portföy → Portföy sekmesinde artık iki görünüm
+  var: **Onayladıklarım** ve **AI Sanal**. Varsayılan görünüm, yalnızca Emir
+  Fişi’nde **“✓ Aynen yapıldı”** veya **“≈ Farklı fiyat/adet”** işaretlediğiniz
+  fişlerden oluşur.
+- **Onaylanan fiyatlar esas alınır**: “Aynen yapıldı” fişteki fiyat/adetle,
+  “Farklı fiyat/adet” ise girdiğiniz gerçek fiyat/adetle hesaba katılır.
+- **Fiyat bilgileri**: Her pozisyon için onaylanan ortalama maliyet, güncel
+  fiyat, güncel değer, açık K/Z, yüzde ve günlük değişim gösterilir.
+- **Onaylı işlemler**: Yalnızca onayladığınız alım/satımlar; tarih, adet, onay
+  fiyatı, tutar, gerçekleşen K/Z ve notunuz.
+- **Satışlar**: Onayladığınız satışlar izlenen pozisyondan düşülür; gerçekleşen
+  K/Z hesaplanır. Pozisyon yoksa işlem “izlenen pozisyon yok” notuyla listelenir.
+- **AI Sanal ayrı**: AI’nın kendi sanal portföyü, işlemleri ve haftalık özeti
+  “AI Sanal” görünümünde değişmeden durur.
+- **Kapsam**: Bu portföy Midas hesabınızın tamamı değildir; yalnızca bu
+  uygulamada onayladığınız fişleri temsil eder. Yatırım tavsiyesi değildir.
 
 ## V2.6 yenilikleri
 
@@ -227,6 +246,12 @@ trading deneyi açar:
 - **Ayrı pencere**: Portföy, İşlemler, Kararlar, **Emir Fişi** ve Haftalık
   sekmeleri. Her işlemin adedi, fiyatı, tutarı, gerçekleşen K/Z'si ve AI
   gerekçesi görünür.
+- **Onayladığım portföy**: Portföy sekmesinde **Onayladıklarım** ve **AI Sanal**
+  görünümleri arasında geçiş yapılır. Varsayılan **Onayladıklarım**, yalnızca
+  Emir Fişi’nde “✓ Aynen yapıldı” veya “≈ Farklı fiyat/adet” işaretlediğiniz
+  fişlerden oluşur; onaylanan ortalama maliyet, güncel fiyat/değer, açık K/Z,
+  günlük değişim ve onaylı işlem geçmişi gösterilir. Midas hesabınızın tamamı
+  değildir, yalnızca burada onayladığınız işlemleri temsil eder.
 - **Midas Emir Fişi**: Son AI kararındaki geçerli alış/satışları, Midas’ta
   manuel girilecek kopyalanabilir fişlere çevirir. Fişte sembol, yön, adet,
   karar/güncel fiyat, tutar ve gerekçe bulunur. Midas API’si, şifresi veya
