@@ -63,6 +63,7 @@ const state = {
   aiWatchRetryAt: 0,
   aiWatchTimer: null,
   sim: null,
+  ticketDecisionId: null,
   openSymbol: null,
   range: '1y',
   favOnly: false,
@@ -1721,48 +1722,79 @@ function renderSimDecisions(s) {
     .join('');
 }
 
+function ticketRowsFor(decision) {
+  return (decision.actions || [])
+    .map((a, index) => ({ a, index }))
+    .filter(({ a }) => {
+      if (!a || !a.symbol || !state.bySymbol[a.symbol]) return false;
+      const qty = Number(a.qty != null ? a.qty : a.requestedQty);
+      if (!isFinite(qty) || qty <= 0) return false;
+      return a.price != null && isFinite(Number(a.price));
+    });
+}
+
 function renderSimTickets(s) {
   const el = document.getElementById('sim-tickets');
   if (!el) return;
 
-  const d = s.decisions && s.decisions[0];
-  if (!d) {
-    el.innerHTML =
-      '<div class="sim-empty"><b>Henüz AI kararı yok.</b><br>' +
-      'İlk karar ' +
-      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
-      ' için planlandı. Karar geldiğinde burada Midas için kopyalanabilir emir fişleri oluşur.</div>';
-    return;
-  }
-  if (d.status === 'error') {
-    el.innerHTML =
-      '<div class="sim-empty"><b>Son karar alınamadı.</b><br>' +
-      escHtml(d.error || 'Bilinmeyen hata') +
-      '<br>Yeni karar geldiğinde fişler burada görünecek.</div>';
-    return;
-  }
+  const decisions = (s.decisions || [])
+    .map((d) => ({ d, rows: ticketRowsFor(d) }))
+    .filter((x) => x.rows.length);
 
-  const actions = (d.actions || []).filter((a) => {
-    if (!a || !a.symbol || !state.bySymbol[a.symbol]) return false;
-    const qty = Number(a.qty != null ? a.qty : a.requestedQty);
-    if (!isFinite(qty) || qty <= 0) return false;
-    return a.price != null && isFinite(Number(a.price));
-  });
-
-  if (!actions.length) {
-    el.innerHTML =
-      '<div class="sim-empty"><b>Son kararda manuel emir fişi yok.</b><br>' +
-      escHtml(fmtSimDate(d.createdAt)) +
-      ' kararında AI işlem yapmamış veya geçerli bir emir üretmemiş.<br>' +
-      'Sıradaki karar: ' +
-      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
-      '</div>';
+  if (!decisions.length) {
+    const latest = s.decisions && s.decisions[0];
+    if (latest && latest.status === 'error') {
+      el.innerHTML =
+        '<div class="sim-empty"><b>Son karar alınamadı.</b><br>' +
+        escHtml(latest.error || 'Bilinmeyen hata') +
+        '</div>';
+    } else {
+      el.innerHTML =
+        '<div class="sim-empty"><b>Henüz geçerli emir fişi yok.</b><br>' +
+        'AI karar ürettiğinde burada Midas için kopyalanabilir fişler oluşur.<br>' +
+        'Sıradaki karar: ' +
+        escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+        '</div>';
+    }
     return;
   }
 
-  const texts = actions.map((a) => buildTicketText(a, d));
-  const cards = actions
-    .map((a, i) => {
+  let selected = decisions.find((x) => x.d.id === state.ticketDecisionId);
+  if (!selected) {
+    selected = decisions[0];
+    state.ticketDecisionId = selected.d.id;
+  }
+  const d = selected.d;
+  const rows = selected.rows;
+  const marks = new Map(
+    (s.ticketMarks || []).map((m) => [m.decisionId + ':' + m.actionIndex, m])
+  );
+
+  const counts = { done: 0, skipped: 0, different: 0, pending: 0 };
+  for (const { index } of rows) {
+    const mark = marks.get(d.id + ':' + index);
+    counts[mark ? mark.status : 'pending']++;
+  }
+
+  const options = decisions
+    .map(
+      ({ d: x, rows: r }) =>
+        '<option value="' +
+        escHtml(x.id) +
+        '"' +
+        (x.id === d.id ? ' selected' : '') +
+        '>' +
+        escHtml(fmtSimDate(x.createdAt)) +
+        ' · ' +
+        r.length +
+        ' işlem</option>'
+    )
+    .join('');
+
+  const texts = rows.map(({ a }) => buildTicketText(a, d));
+
+  const cards = rows
+    .map(({ a, index }, rowNo) => {
       const qty = Number(a.qty != null ? a.qty : a.requestedQty);
       const price = Number(a.price);
       const curItem = state.bySymbol[a.symbol] || {};
@@ -1775,10 +1807,81 @@ function renderSimTickets(s) {
             nf2.format(diffPct) +
             ' farklı. Sinyal eskiyebilir; emri güncel fiyata göre değerlendirin.</div>'
           : '';
+      const mark = marks.get(d.id + ':' + index);
       const statusText =
         a.status === 'executed'
           ? 'sanal: gerçekleşti'
           : 'sanal: reddedildi' + (a.error ? ' · ' + a.error : '');
+      let markBadge = '';
+      let actualLine = '';
+      if (mark) {
+        const label =
+          mark.status === 'done'
+            ? '✓ Aynen yapıldı'
+            : mark.status === 'different'
+            ? '≈ Farklı fiyat/adet'
+            : '✗ Yapılmadı';
+        markBadge =
+          '<span class="ticket-mark ' + mark.status + '">' + label + '</span>';
+        if (mark.status === 'different' || mark.status === 'done') {
+          if (mark.actualPrice != null || mark.actualQty != null) {
+            actualLine =
+              '<div class="ticket-actual">Gerçekleşen: ' +
+              (mark.actualQty != null ? nf0.format(mark.actualQty) + ' adet' : '—') +
+              ' · ' +
+              (mark.actualPrice != null ? fmtPrice(mark.actualPrice) + ' ₺' : '—') +
+              (mark.note ? ' · ' + escHtml(mark.note) : '') +
+              '</div>';
+          }
+        }
+      }
+      const markButtons =
+        '<div class="ticket-mark-actions">' +
+        '<button class="btn" type="button" data-ticket-mark="done" data-decision="' +
+        escHtml(d.id) +
+        '" data-index="' +
+        index +
+        '">✓ Aynen yapıldı</button>' +
+        '<button class="btn" type="button" data-ticket-mark="different" data-decision="' +
+        escHtml(d.id) +
+        '" data-index="' +
+        index +
+        '" data-toggle-form="1">≈ Farklı fiyat/adet</button>' +
+        '<button class="btn" type="button" data-ticket-mark="skipped" data-decision="' +
+        escHtml(d.id) +
+        '" data-index="' +
+        index +
+        '">✗ Yapılmadı</button>' +
+        (mark
+          ? '<button class="btn" type="button" data-ticket-mark="pending" data-decision="' +
+            escHtml(d.id) +
+            '" data-index="' +
+            index +
+            '">Sıfırla</button>'
+          : '') +
+        '</div>' +
+        '<div class="ticket-mark-form" data-ticket-form="' +
+        index +
+        '" style="display:none;">' +
+        '<label>Gerçek fiyat<input type="number" step="any" min="0" data-ticket-price value="' +
+        (mark && mark.actualPrice != null ? mark.actualPrice : price) +
+        '"></label>' +
+        '<label>Gerçek adet<input type="number" step="any" min="0" data-ticket-qty value="' +
+        (mark && mark.actualQty != null ? mark.actualQty : qty) +
+        '"></label>' +
+        '<label>Not<input type="text" maxlength="120" data-ticket-note value="' +
+        escHtml(mark && mark.note ? mark.note : '') +
+        '"></label>' +
+        '<button class="btn btn-ai" type="button" data-ticket-save="1" data-decision="' +
+        escHtml(d.id) +
+        '" data-index="' +
+        index +
+        '">Kaydet</button>' +
+        '<button class="btn" type="button" data-ticket-cancel="1" data-index="' +
+        index +
+        '">Vazgeç</button>' +
+        '</div>';
+
       return (
         '<div class="ticket-card">' +
         '<div class="ticket-head">' +
@@ -1793,6 +1896,7 @@ function renderSimTickets(s) {
         '<span class="ticket-status">' +
         escHtml(statusText) +
         '</span>' +
+        markBadge +
         '<span class="muted">' +
         fmtSimDate(d.createdAt) +
         '</span>' +
@@ -1815,12 +1919,14 @@ function renderSimTickets(s) {
         escHtml(a.reason || 'Gerekçe belirtilmedi.') +
         '</div>' +
         stale +
+        actualLine +
         '<div class="ticket-actions">' +
         '<button class="btn" type="button" data-ticket-copy="' +
-        i +
+        index +
         '">📋 Fişi kopyala</button>' +
         '<a class="btn ticket-open" href="https://atlas.getmidas.com/" target="_blank" rel="noopener">Midas’ı aç ↗</a>' +
         '</div>' +
+        markButtons +
         '</div>'
       );
     })
@@ -1828,28 +1934,40 @@ function renderSimTickets(s) {
 
   el.innerHTML =
     '<div class="ticket-header">' +
-    '<div><b>Son AI kararı</b><span class="muted">' +
-    fmtSimDate(d.createdAt) +
-    (d.provider || d.model
-      ? ' · ' + escHtml((d.provider || '') + (d.model ? ' · ' + d.model : ''))
-      : '') +
-    '</span></div>' +
+    '<div><b>Emir Fişleri</b><span class="muted">Karar seçin; yaptığınız/yapmadığınız fişleri işaretleyin.</span></div>' +
     '<button id="simCopyAllTickets" class="btn" type="button">📋 Tümünü kopyala</button>' +
     '</div>' +
-    '<div class="ticket-warning">Bu fişler yalnızca <b>manuel emir</b> içindir; Midas API’si veya otomatik emir kullanılmaz. Sanal portföydeki adet/nakit gerçek Midas hesabınızdan farklı olabilir. Emri Midas’ta siz girip onaylarsınız.</div>' +
+    '<div class="ticket-select-row">' +
+    '<label>Karar<select id="simTicketDecision">' +
+    options +
+    '</select></label>' +
+    '<button id="simTicketLatest" class="btn btn-small" type="button">En son</button>' +
+    '<span class="ticket-summary">' +
+    counts.done +
+    ' aynen · ' +
+    counts.different +
+    ' farklı · ' +
+    counts.skipped +
+    ' yapılmadı · ' +
+    counts.pending +
+    ' bekliyor</span>' +
+    '</div>' +
+    '<div class="ticket-warning">Bu fişler yalnızca <b>manuel emir</b> içindir; Midas API’si veya otomatik emir kullanılmaz. Fişler AI’nın sanal portföy önerisidir; adet/fiyatı kendi Midas hesabınıza göre değiştirebilirsiniz. Emri Midas’ta siz girip onaylarsınız.</div>' +
     '<div class="ticket-list">' +
     cards +
     '</div>' +
-    '<div class="ticket-note">“Midas’ı aç” Atlas’ı yeni sekmede açar. Emir tipi ve fiyatı Midas’ta kontrol edin; bu bir yatırım tavsiyesi değildir.</div>';
+    '<div class="ticket-note">İşaretler yalnızca takip amaçlıdır; sanal portföyü değiştirmez. “Midas’ı aç” Atlas’ı yeni sekmede açar. Yatırım tavsiyesi değildir.</div>';
 
   el.querySelectorAll('[data-ticket-copy]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const text = texts[Number(btn.dataset.ticketCopy)];
-      const ok = await copyToClipboard(text);
+      const rowNo = rows.findIndex((r) => r.index === Number(btn.dataset.ticketCopy));
+      if (rowNo < 0) return;
+      const ok = await copyToClipboard(texts[rowNo]);
       flashTicketButton(btn, ok);
-      if (!ok) showManualCopy(el, text);
+      if (!ok) showManualCopy(el, texts[rowNo]);
     });
   });
+
   const allBtn = document.getElementById('simCopyAllTickets');
   if (allBtn) {
     allBtn.addEventListener('click', async () => {
@@ -1858,6 +1976,93 @@ function renderSimTickets(s) {
       flashTicketButton(allBtn, ok);
       if (!ok) showManualCopy(el, text);
     });
+  }
+
+  const select = document.getElementById('simTicketDecision');
+  if (select) {
+    select.addEventListener('change', () => {
+      state.ticketDecisionId = select.value;
+      renderSim();
+    });
+  }
+
+  const latestBtn = document.getElementById('simTicketLatest');
+  if (latestBtn) {
+    latestBtn.addEventListener('click', () => {
+      state.ticketDecisionId = decisions[0].d.id;
+      renderSim();
+    });
+  }
+
+  el.querySelectorAll('[data-ticket-mark]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const status = btn.dataset.ticketMark;
+      const decisionId = btn.dataset.decision;
+      const index = Number(btn.dataset.index);
+      if (status === 'different') {
+        const form = el.querySelector('[data-ticket-form="' + index + '"]');
+        if (form) {
+          form.style.display =
+            form.style.display === 'none' || !form.style.display ? 'flex' : 'none';
+        }
+        return;
+      }
+      const row = rows.find((r) => r.index === index);
+      if (!row) return;
+      const qty = Number(row.a.qty != null ? row.a.qty : row.a.requestedQty);
+      const price = Number(row.a.price);
+      saveTicketMark(decisionId, index, {
+        status,
+        actualPrice: status === 'done' ? price : null,
+        actualQty: status === 'done' ? qty : null
+      });
+    });
+  });
+
+  el.querySelectorAll('[data-ticket-save]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const form = btn.closest('.ticket-mark-form');
+      if (!form) return;
+      const priceInput = form.querySelector('[data-ticket-price]');
+      const qtyInput = form.querySelector('[data-ticket-qty]');
+      const noteInput = form.querySelector('[data-ticket-note]');
+      const price = Number(priceInput ? priceInput.value : 0);
+      const qty = Number(qtyInput ? qtyInput.value : 0);
+      if (!isFinite(price) || price <= 0 || !isFinite(qty) || qty <= 0) {
+        alert('Gerçek fiyat ve adet sıfırdan büyük olmalı.');
+        return;
+      }
+      saveTicketMark(btn.dataset.decision, Number(btn.dataset.index), {
+        status: 'different',
+        actualPrice: price,
+        actualQty: qty,
+        note: noteInput ? noteInput.value : ''
+      });
+    });
+  });
+
+  el.querySelectorAll('[data-ticket-cancel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const form = btn.closest('.ticket-mark-form');
+      if (form) form.style.display = 'none';
+    });
+  });
+}
+
+async function saveTicketMark(decisionId, actionIndex, payload) {
+  try {
+    const res = await fetch('/api/sim/ticket', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(Object.assign({ decisionId, actionIndex }, payload))
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Fiş durumu kaydedilemedi');
+    if (Array.isArray(data.ticketMarks)) state.sim.ticketMarks = data.ticketMarks;
+    renderSim();
+  } catch (e) {
+    alert('Fiş durumu kaydedilemedi: ' + e.message);
   }
 }
 

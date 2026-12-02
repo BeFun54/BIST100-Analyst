@@ -1431,6 +1431,66 @@ async function handleApi(req, res, urlObj) {
     }
   }
 
+  if (p === '/api/sim/ticket') {
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    let body = {};
+    try {
+      body = await readBody(req);
+    } catch (_) {
+      body = {};
+    }
+    const decisionId = String(body.decisionId || '');
+    const actionIndex = Math.floor(Number(body.actionIndex));
+    const status = String(body.status || '');
+    if (!['done', 'skipped', 'different', 'pending'].includes(status)) {
+      return sendJson(res, 400, { error: 'Gecersiz fis durumu.' });
+    }
+    if (!decisionId || !isFinite(actionIndex) || actionIndex < 0) {
+      return sendJson(res, 400, { error: 'Karar ve islem sirasi gerekli.' });
+    }
+    const decision = db.getSimDecision(user.id, decisionId);
+    if (!decision) {
+      return sendJson(res, 404, { error: 'Karar bulunamadi.' });
+    }
+    if (actionIndex >= decision.actions.length) {
+      return sendJson(res, 400, { error: 'Islem sirasi gecersiz.' });
+    }
+    if (status === 'different') {
+      const price = Number(body.actualPrice);
+      const qty = Number(body.actualQty);
+      if (!isFinite(price) || price <= 0 || !isFinite(qty) || qty <= 0) {
+        return sendJson(res, 400, {
+          error: 'Farkli fiyat icin gercek fiyat ve adet gerekli.'
+        });
+      }
+    }
+    try {
+      const mark = db.upsertSimTicketMark(user.id, {
+        decisionId,
+        actionIndex,
+        status,
+        actualPrice: body.actualPrice,
+        actualQty: body.actualQty,
+        note: body.note
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        mark,
+        ticketMarks: db.listSimTicketMarks(user.id)
+      });
+    } catch (e) {
+      return sendJson(res, 500, {
+        error: 'Fis durumu kaydedilemedi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
   if (p === '/api/sim/toggle') {
     if (req.method !== 'POST') {
       return sendJson(res, 405, { error: 'Yontem desteklemiyor' });

@@ -1,12 +1,29 @@
-# BIST100 Analist V2.5
+# BIST100 Analist V2.6
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
-fişi** ve haber destekli **yapay zeka analizlerini** tek ekranda birleştiren web
-uygulaması.
+fişi ve fiş takibi** ve haber destekli **yapay zeka analizlerini** tek ekranda
+birleştiren web uygulaması.
 
-**Son sürüm:** [v2.5.0 — Midas Manuel Emir Fişi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.5.0)
+**Son sürüm:** [v2.6.0 — Midas Fiş Takibi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.6.0)
+
+## V2.6 yenilikleri
+
+- **Fiş takibi**: Her Midas emir fişini **“✓ Aynen yapıldı”**, **“≈ Farklı
+  fiyat/adet”** veya **“✗ Yapılmadı”** olarak işaretleyebilirsiniz.
+- **Farklı fiyat/adet**: Gerçekleşen fiyat, adet ve not girilir; fiş kartında
+  “Gerçekleşen” satırı olarak görünür.
+- **Karar seçici**: Emir Fişi sekmesinde son kararlar arasında geçiş yapılır;
+  eski fişlerin durumları da görünür. “En son” düğmesi en güncel karara döner.
+- **Özet**: Seçili karar için kaç fişin aynen/farklı/yapılmadı/bekliyor olduğu
+  üstte gösterilir.
+- **Hesapta saklanır**: İşaretler SQLite’ta kullanıcı hesabına bağlıdır; sayfa
+  yenilense veya başka cihazda girilse de korunur. Simülasyon sıfırlanınca
+  işaretler de silinir.
+- **Zorunlu değil**: Fişler AI’nın sanal portföy önerisidir; adet/fiyatı kendi
+  Midas hesabınıza göre değiştirebilirsiniz. İşaretler yalnızca takip amaçlıdır;
+  sanal portföyü değiştirmez.
 
 ## V2.5 yenilikleri
 
@@ -214,6 +231,13 @@ trading deneyi açar:
   manuel girilecek kopyalanabilir fişlere çevirir. Fişte sembol, yön, adet,
   karar/güncel fiyat, tutar ve gerekçe bulunur. Midas API’si, şifresi veya
   otomatik emri kullanılmaz; emri Midas’ta siz onaylarsınız.
+- **Fiş takibi**: Her fişi “✓ Aynen yapıldı”, “≈ Farklı fiyat/adet” veya
+  “✗ Yapılmadı” olarak işaretleyebilirsiniz. Farklı seçilirse gerçek fiyat, adet
+  ve not girilir. İşaretler hesaba bağlı saklanır; sayfa yenilense de korunur.
+- **Karar seçici**: Emir Fişi sekmesinde son kararlar arasında gezinilir; eski
+  fişlerin durumları görünür. “En son” düğmesi güncel karara döner.
+- **Zorunlu değil**: Fişler AI’nın sanal portföy önerisidir; adet/fiyatı kendi
+  Midas hesabınıza göre değiştirebilirsiniz. İşaretler sanal portföyü değiştirmez.
 - **Sunucu otomatik**: uygulama kapalıyken de karar verir; ancak `node server.js`
   çalışıyor olmalıdır. Bunun için AI anahtarı **hesaba kayıtlı** olmalıdır:
   **🔑 API → “Hesabıma kaydet”**. Tarayıcıdaki anahtar yalnızca manuel
@@ -347,6 +371,7 @@ APP_SECRET=uzun-rastgele-bir-anahtar
 | `POST /api/sim/start` | Ayarlanabilir bütçeyle sanal simülasyonu başlat | — |
 | `POST /api/sim/settings` | Karar sıklığını değiştir (15/30/60/120/240 dk) | — |
 | `POST /api/sim/reset` | Yeni bütçeyle simülasyonu sıfırla | — |
+| `POST /api/sim/ticket` | Emir fişi durumunu kaydet (aynen/farklı/yapılmadı) | — |
 | `POST /api/sim/toggle` | Simülasyonu duraklat / devam ettir | — |
 | `POST /api/sim/run` | Manuel AI al/sat kararı | — |
 | `GET /api/ai-analysis` | Haber + formasyon destekli piyasa analizi | 10 dk (anahtar bazlı) |
@@ -418,6 +443,9 @@ veritabani-aktar.ps1 Veritabanı taşıma betiği (yedek + doğrulama + sunucu)
   (15/30/60/120/240 dk; varsayılan 60). Sıklaştıkça AI kotası artar. Sunucu
   otomatik çalışması için `node server.js` açık ve AI anahtarı **hesaba kayıtlı**
   olmalıdır; tarayıcı anahtarı yalnızca manuel karar için yeterlidir.
+- Midas emir fişi işaretleri `sim_ticket_marks` tablosunda kullanıcı hesabına
+  bağlı saklanır; simülasyon sıfırlanınca silinir. İşaretler yalnızca takip
+  amaçlıdır, sanal portföyü veya gerçek Midas hesabını değiştirmez.
 - Simülasyon long-only ve komisyonsuzdur; gerçek emir göndermez. Sanal işlem ve
   haftalık sonuçlar yatırım tavsiyesi değildir.
 - AI API çağrıları için internet erişimi zorunludur.

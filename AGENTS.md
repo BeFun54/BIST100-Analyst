@@ -1,4 +1,4 @@
-# BIST100 Analist V2.5 — agent instructions
+# BIST100 Analist V2.6 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -53,7 +53,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   portfoy al/sat karari.
 - `lib/db.js` — SQLite hesap katmani (node:sqlite): kullanici, oturum, varlik,
   favori, bildirim, kullanici ayari, sifreli AI anahtari, sanal portfoy
-  hesap/pozisyon/islem/karar/hafta tablolari.
+  hesap/pozisyon/islem/karar/hafta ve emir fisi isaret tablolari.
 - `lib/auth.js` — sifre hash (scrypt), oturum cerezi, CSRF/hiz siniri yardimlari,
   AES-256-GCM sifreleme.
 - `lib/sim.js` — AI sanal portfoy motoru: 5.000 TL baslangic, long-only emir
@@ -72,7 +72,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
   emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-8`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-9`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -98,6 +98,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   portfoyu baslat
 - `POST /api/sim/settings` — Karar sikligini degistir (15/30/60/120/240 dk)
 - `POST /api/sim/reset` — Sanal gecmisi silip yeni butce/siklikla baslat
+- `POST /api/sim/ticket` — Emir fisi durumu (aynen/farkli/yapilmadi/bekliyor)
 - `POST /api/sim/toggle` — Sanal portfoyu duraklat/devam ettir
 - `POST /api/sim/run` — Manuel AI al/sat karari (rate limit 30 sn)
 - `GET /api/ai-analysis` — Piyasa analizi (10 dk, anahtar bazli)
@@ -141,6 +142,12 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   Atlas linki uretir; Midas API'si, sifresi veya otomatik emri kullanmaz. Midas
   Genel Cerceve 9.1.11 ucuncu taraf mudahalesi icin Midas izni ister; tam
   otomatik gercek emir icin yazili izin veya API/MatriksIQ veren kurum gerekir.
+- Emir fisi durumlari `sim_ticket_marks` tablosunda `(user_id, decision_id,
+  action_index)` anahtariyla saklanir; `status` done/skipped/different/pending.
+  Farkli fiyat icin `actual_price` ve `actual_qty` zorunlu. Isaretler takip
+  amaclidir; sanal portfoyu degistirmez. `deleteSimData` bu tabloyu da temizler.
+- Fisi kararlari arasinda gezinme istemci tarafinda `state.ticketDecisionId` ile
+  yapilir; secili karar yoksa en yeni gecerli karar secilir.
 - Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
   haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
   lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.

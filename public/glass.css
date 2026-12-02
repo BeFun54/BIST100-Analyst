@@ -1637,6 +1637,105 @@ body::before {
   line-height: 1.5;
   color: rgba(154, 168, 189, 0.8);
 }
+.ticket-select-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ticket-select-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.ticket-select-row select {
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 10, 18, 0.72);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.ticket-select-row select:focus { border-color: rgba(94, 167, 255, 0.6); }
+.ticket-summary {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ticket-mark {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+}
+.ticket-mark.done {
+  color: #b8ffdf;
+  background: rgba(52, 229, 161, 0.12);
+  border-color: rgba(52, 229, 161, 0.3);
+}
+.ticket-mark.different {
+  color: #ffe2a1;
+  background: rgba(255, 209, 102, 0.1);
+  border-color: rgba(255, 209, 102, 0.3);
+}
+.ticket-mark.skipped {
+  color: #ffc2cb;
+  background: rgba(255, 107, 129, 0.1);
+  border-color: rgba(255, 107, 129, 0.3);
+}
+.ticket-mark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ticket-mark-actions .btn {
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.ticket-mark-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.ticket-mark-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.ticket-mark-form input {
+  width: 115px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 10, 18, 0.72);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.ticket-mark-form input:focus { border-color: rgba(94, 167, 255, 0.6); }
+.ticket-mark-form input[data-ticket-note] { width: 180px; }
+.ticket-actual {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.ticket-actual b { color: var(--text); }
 .sim-manual-copy-wrap {
   margin: 10px 0;
 }
