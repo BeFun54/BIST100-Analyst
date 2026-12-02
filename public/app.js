@@ -1491,6 +1491,7 @@ function renderSim() {
   renderSimPositions(s);
   renderSimTrades(s);
   renderSimDecisions(s);
+  renderSimTickets(s);
   renderSimWeeks(s);
   renderSimControls(s);
 }
@@ -1718,6 +1719,228 @@ function renderSimDecisions(s) {
       );
     })
     .join('');
+}
+
+function renderSimTickets(s) {
+  const el = document.getElementById('sim-tickets');
+  if (!el) return;
+
+  const d = s.decisions && s.decisions[0];
+  if (!d) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Henüz AI kararı yok.</b><br>' +
+      'İlk karar ' +
+      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+      ' için planlandı. Karar geldiğinde burada Midas için kopyalanabilir emir fişleri oluşur.</div>';
+    return;
+  }
+  if (d.status === 'error') {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Son karar alınamadı.</b><br>' +
+      escHtml(d.error || 'Bilinmeyen hata') +
+      '<br>Yeni karar geldiğinde fişler burada görünecek.</div>';
+    return;
+  }
+
+  const actions = (d.actions || []).filter((a) => {
+    if (!a || !a.symbol || !state.bySymbol[a.symbol]) return false;
+    const qty = Number(a.qty != null ? a.qty : a.requestedQty);
+    if (!isFinite(qty) || qty <= 0) return false;
+    return a.price != null && isFinite(Number(a.price));
+  });
+
+  if (!actions.length) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Son kararda manuel emir fişi yok.</b><br>' +
+      escHtml(fmtSimDate(d.createdAt)) +
+      ' kararında AI işlem yapmamış veya geçerli bir emir üretmemiş.<br>' +
+      'Sıradaki karar: ' +
+      escHtml(fmtSimSlot(s.nextRun ? s.nextRun.label : '')) +
+      '</div>';
+    return;
+  }
+
+  const texts = actions.map((a) => buildTicketText(a, d));
+  const cards = actions
+    .map((a, i) => {
+      const qty = Number(a.qty != null ? a.qty : a.requestedQty);
+      const price = Number(a.price);
+      const curItem = state.bySymbol[a.symbol] || {};
+      const cur = curItem.price != null ? Number(curItem.price) : null;
+      const diffPct =
+        cur != null && price > 0 ? ((cur - price) / price) * 100 : null;
+      const stale =
+        diffPct != null && Math.abs(diffPct) >= 2
+          ? '<div class="ticket-price-warn">Güncel fiyat karar fiyatından %' +
+            nf2.format(diffPct) +
+            ' farklı. Sinyal eskiyebilir; emri güncel fiyata göre değerlendirin.</div>'
+          : '';
+      const statusText =
+        a.status === 'executed'
+          ? 'sanal: gerçekleşti'
+          : 'sanal: reddedildi' + (a.error ? ' · ' + a.error : '');
+      return (
+        '<div class="ticket-card">' +
+        '<div class="ticket-head">' +
+        '<span class="sim-side ' +
+        (a.side === 'sell' ? 'sell' : 'buy') +
+        '">' +
+        (a.side === 'sell' ? 'SATIŞ' : 'ALIŞ') +
+        '</span>' +
+        '<b>' +
+        escHtml(a.symbol) +
+        '</b>' +
+        '<span class="ticket-status">' +
+        escHtml(statusText) +
+        '</span>' +
+        '<span class="muted">' +
+        fmtSimDate(d.createdAt) +
+        '</span>' +
+        '</div>' +
+        '<div class="ticket-grid">' +
+        '<span>Adet<b>' +
+        nf0.format(qty) +
+        '</b></span>' +
+        '<span>Karar fiyatı<b>' +
+        fmtPrice(price) +
+        ' ₺</b></span>' +
+        '<span>Güncel<b>' +
+        (cur == null ? '—' : fmtPrice(cur) + ' ₺') +
+        '</b></span>' +
+        '<span>Tutar<b>' +
+        fmtPrice(qty * price) +
+        ' ₺</b></span>' +
+        '</div>' +
+        '<div class="ticket-reason">' +
+        escHtml(a.reason || 'Gerekçe belirtilmedi.') +
+        '</div>' +
+        stale +
+        '<div class="ticket-actions">' +
+        '<button class="btn" type="button" data-ticket-copy="' +
+        i +
+        '">📋 Fişi kopyala</button>' +
+        '<a class="btn ticket-open" href="https://atlas.getmidas.com/" target="_blank" rel="noopener">Midas’ı aç ↗</a>' +
+        '</div>' +
+        '</div>'
+      );
+    })
+    .join('');
+
+  el.innerHTML =
+    '<div class="ticket-header">' +
+    '<div><b>Son AI kararı</b><span class="muted">' +
+    fmtSimDate(d.createdAt) +
+    (d.provider || d.model
+      ? ' · ' + escHtml((d.provider || '') + (d.model ? ' · ' + d.model : ''))
+      : '') +
+    '</span></div>' +
+    '<button id="simCopyAllTickets" class="btn" type="button">📋 Tümünü kopyala</button>' +
+    '</div>' +
+    '<div class="ticket-warning">Bu fişler yalnızca <b>manuel emir</b> içindir; Midas API’si veya otomatik emir kullanılmaz. Sanal portföydeki adet/nakit gerçek Midas hesabınızdan farklı olabilir. Emri Midas’ta siz girip onaylarsınız.</div>' +
+    '<div class="ticket-list">' +
+    cards +
+    '</div>' +
+    '<div class="ticket-note">“Midas’ı aç” Atlas’ı yeni sekmede açar. Emir tipi ve fiyatı Midas’ta kontrol edin; bu bir yatırım tavsiyesi değildir.</div>';
+
+  el.querySelectorAll('[data-ticket-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = texts[Number(btn.dataset.ticketCopy)];
+      const ok = await copyToClipboard(text);
+      flashTicketButton(btn, ok);
+      if (!ok) showManualCopy(el, text);
+    });
+  });
+  const allBtn = document.getElementById('simCopyAllTickets');
+  if (allBtn) {
+    allBtn.addEventListener('click', async () => {
+      const text = texts.join('\n\n---\n\n');
+      const ok = await copyToClipboard(text);
+      flashTicketButton(allBtn, ok);
+      if (!ok) showManualCopy(el, text);
+    });
+  }
+}
+
+function buildTicketText(a, d) {
+  const side = a.side === 'sell' ? 'SATIŞ' : 'ALIŞ';
+  const qty = Number(a.qty != null ? a.qty : a.requestedQty);
+  const price = Number(a.price);
+  const curItem = state.bySymbol[a.symbol] || {};
+  const cur = curItem.price != null ? Number(curItem.price) : null;
+  const lines = [
+    'MİDAS EMİR FİŞİ',
+    'Zaman: ' + fmtSimDate(d.createdAt),
+    'İşlem: ' + side,
+    'Hisse: ' + a.symbol,
+    'Adet: ' + nf0.format(qty),
+    'Emir tipi: Limit (önerilen) veya Piyasa',
+    'Önerilen limit: ' + fmtPrice(price) + ' TL',
+    'Tutar: ' + fmtPrice(qty * price) + ' TL',
+    'Gerekçe: ' + (a.reason || '—')
+  ];
+  if (cur != null) lines.push('Güncel fiyat (bilgi): ' + fmtPrice(cur) + ' TL');
+  lines.push('');
+  lines.push('Not: AI Portföy sanal kararıdır; Midas’ta manuel onaylayın.');
+  lines.push('Sanal portföydeki adet/nakit gerçek Midas hesabınızdan farklı olabilir.');
+  lines.push('Yatırım tavsiyesi değildir.');
+  return lines.join('\n');
+}
+
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {
+    /* fallback */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function flashTicketButton(btn, ok) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = ok ? '✓ Kopyalandı' : 'Kopyalanamadı';
+  setTimeout(() => {
+    btn.disabled = false;
+    btn.textContent = old;
+  }, 1400);
+}
+
+function showManualCopy(container, text) {
+  let wrap = document.getElementById('simManualCopyWrap');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'simManualCopyWrap';
+    wrap.className = 'sim-manual-copy-wrap';
+    wrap.innerHTML =
+      '<div class="sim-manual-copy-hint">Otomatik kopyalama tarayıcı tarafından engellendi. Metin seçildi; <b>Ctrl + C</b> ile kopyalayın.</div>' +
+      '<textarea id="simManualCopy" class="sim-manual-copy" readonly></textarea>';
+    const list = container.querySelector('.ticket-list');
+    if (list) container.insertBefore(wrap, list);
+    else container.appendChild(wrap);
+  }
+  wrap.style.display = 'block';
+  const ta = document.getElementById('simManualCopy');
+  if (!ta) return;
+  ta.value = text;
+  ta.focus();
+  ta.select();
+  ta.scrollTop = 0;
+  wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function renderSimWeeks(s) {

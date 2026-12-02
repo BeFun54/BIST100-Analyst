@@ -1,11 +1,24 @@
-# BIST100 Analist V2.4
+# BIST100 Analist V2.5
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
-taraması, akıllı portföy takibi, **AI portföy simülasyonu** ve haber destekli
-**yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
+taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
+fişi** ve haber destekli **yapay zeka analizlerini** tek ekranda birleştiren web
+uygulaması.
 
-**Son sürüm:** [v2.4.0 — Ayarlanabilir Bütçe ve Dinamik Karar Sıklığı](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.4.0)
+**Son sürüm:** [v2.5.0 — Midas Manuel Emir Fişi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.5.0)
+
+## V2.5 yenilikleri
+
+- **Midas Emir Fişi**: AI Portföy’ün son kararındaki alış/satışları, Midas’ta
+  manuel olarak girilebilecek kopyalanabilir emir fişlerine çevirir. API, şifre
+  veya otomatik emir kullanmaz; emri Midas’ta siz onaylarsınız.
+- **Emir Fişi sekmesi**: Sembol, işlem yönü, adet, karar fiyatı, güncel fiyat,
+  tutar ve AI gerekçesi; “Fişi kopyala” ve “Midas’ı aç” düğmeleri.
+- **Fiyat farkı uyarısı**: Karar fiyatı ile güncel fiyat %2’den fazla ayrılırsa
+  sinyalin eskiyebileceği belirtilir.
+- **Sanal/gerçek ayrımı**: Fişlerin sanal portföy kararı olduğu ve gerçek Midas
+  hesabındaki adet/nakit ile birebir aynı olmayabileceği açıkça yazılır.
 
 ## V2.4 yenilikleri
 
@@ -21,12 +34,16 @@ taraması, akıllı portföy takibi, **AI portföy simülasyonu** ve haber deste
 - **Veritabanı taşıma aracı**: `Veritabani Aktar.bat` ile hesap veritabanı ve
   şifreli AI anahtarı başka bilgisayara güvenle taşınır; mevcut veri yedeklenir.
 
+## V2.3 yenilikleri
+
 - **AI Portföy (sanal işlem)**: ayarlanabilir sanal bütçeyle, long-only ve
   komisyonsuz olarak AI'nın kendi kararlarıyla alıp sattığı deney penceresi.
   Seçilen sıklıkta karar, işlem geçmişi, karar gerekçeleri ve haftalık kâr/zarar
   raporu.
 - **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır; Cuma raporu
   alınır, pozisyonlar satılmaz. Gerçek emir gönderilmez.
+
+## V2 yenilikleri
 
 - **OpenAI uyumlu çoklu sağlayıcı desteği**: NVIDIA NIM, OpenAI, OpenRouter,
   Groq, DeepSeek, EVREN (SSB) ve özel adresler; kullanıcı bazlı API anahtarı.
@@ -190,8 +207,13 @@ trading deneyi açar:
   sıfırlayıp farklı bir başlangıç bütçesiyle yeniden başlatır.
 - **Sürekli birleşik bütçe**: kâr/zarar haftalar arasında taşınır. Cuma 18:30'da
   haftalık rapor kapanır; pozisyonlar satılmaz, sonraki haftaya devam eder.
-- **Ayrı pencere**: Portföy, İşlemler, Kararlar ve Haftalık sekmeleri. Her
-  işlemin adedi, fiyatı, tutarı, gerçekleşen K/Z'si ve AI gerekçesi görünür.
+- **Ayrı pencere**: Portföy, İşlemler, Kararlar, **Emir Fişi** ve Haftalık
+  sekmeleri. Her işlemin adedi, fiyatı, tutarı, gerçekleşen K/Z'si ve AI
+  gerekçesi görünür.
+- **Midas Emir Fişi**: Son AI kararındaki geçerli alış/satışları, Midas’ta
+  manuel girilecek kopyalanabilir fişlere çevirir. Fişte sembol, yön, adet,
+  karar/güncel fiyat, tutar ve gerekçe bulunur. Midas API’si, şifresi veya
+  otomatik emri kullanılmaz; emri Midas’ta siz onaylarsınız.
 - **Sunucu otomatik**: uygulama kapalıyken de karar verir; ancak `node server.js`
   çalışıyor olmalıdır. Bunun için AI anahtarı **hesaba kayıtlı** olmalıdır:
   **🔑 API → “Hesabıma kaydet”**. Tarayıcıdaki anahtar yalnızca manuel
@@ -202,6 +224,18 @@ trading deneyi açar:
 > Tamamen sanal işlemdir; gerçek emir gönderilmez. Fiyatlar Yahoo Finance'ten
 > gecikmeli gelebilir. Sonuçlar bilgilendirme amaçlıdır, yatırım tavsiyesi
 > değildir.
+
+### Midas ile gerçek emir ve otomasyon sınırı
+
+- Midas’ın herkese açık resmî alım-satım API’si/MCP’si yoktur. Genel Çerçeve
+  Sözleşmesi’nin Elektronik İşlem Platformu’na ilişkin 9.1.11 maddesi, Midas’tan
+  izin alınmadan üçüncü şahısların platforma müdahalesine izin vermez.
+- **Emir Fişi** yalnızca manuel emir için kopyalanabilir metin üretir; hesap
+  bilgisi, şifre veya oturum istemez. Emri Midas uygulamasında/Atlas’ta siz
+  girip onaylarsınız.
+- Tam otomatik gerçek emir için Midas’tan yazılı izin veya API/MatriksIQ veren
+  lisanslı bir aracı kurum gerekir. Üçüncü taraf otomasyon kullanmadan önce
+  Midas destekten yazılı görüş alın.
 
 ## Hızlı başlangıç
 

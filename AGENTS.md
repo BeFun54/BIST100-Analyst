@@ -1,4 +1,4 @@
-# BIST100 Analist V2.4 — agent instructions
+# BIST100 Analist V2.5 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -69,9 +69,10 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   Glassmorphism katmani (yerlesimi degistirmez).
 - `public/app.js` — Istemci: liste/grafik/haber/portfoy, tarayici bazli API
   anahtari, AI pencereleri, grafikten varlik ekleme, hesap/senkron, takip
-  bildirimleri, AI portfoy kontrolu ve sanal islem penceresi.
+  bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
+  emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-7`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-8`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -136,6 +137,10 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   aksi halde (tatil/veri sorunu) AI cagrisi yapilmaz, sonraki tick beklenir.
 - Iki bilgisayarda ayri `localhost:3010` = ayri `data/bist100.db`. Ayni hesap
   icin tek sunucu; diger cihazlar `http://<sunucu-ip>:3010` kullanmali.
+- Midas Emir Fisi sekmesi yalnizca **kopyalanabilir manuel emir metni** ve
+  Atlas linki uretir; Midas API'si, sifresi veya otomatik emri kullanmaz. Midas
+  Genel Cerceve 9.1.11 ucuncu taraf mudahalesi icin Midas izni ister; tam
+  otomatik gercek emir icin yazili izin veya API/MatriksIQ veren kurum gerekir.
 - Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
   haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
   lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.
