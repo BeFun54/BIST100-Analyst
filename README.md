@@ -1,12 +1,40 @@
-# BIST100 Analist V2.7
+# BIST100 Analist V2.8
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
-fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy** ve haber
-destekli **yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
+fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy**, **Hisse Seven
+tarzı çoklu teyitli teknik tarama** ve haber destekli **yapay zeka
+analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.7.0 — Onayladığım Portföy](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.7.0)
+**Son sürüm:** [v2.8.0 — Teknik Tarama ve AI Portföy](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.8.0)
+
+## V2.8 yenilikleri
+
+- **Hisse Seven tarzı teknik tarama**: BIST100'ün tamamı günlük verilerle
+  taranır; SMA5/20/50/200, RSI, MACD, ADX/+DI/-DI, hacim oranı, ATR, Bollinger,
+  Aroon, MFI, lineer regresyon ve destek/direnç seviyeleri tek bir teknik skorda
+  birleştirilir.
+- **AI Portföy → Teknik sekmesi**: Taranan ilk 12 aday, skor, kurulum tipi,
+  trend, RSI, hacim, ADX/DI, ATR%, SMA20 farkı, risk/ödül, stop ve hedef
+  sütunlarıyla görünür. XU100 rejimi (risk-on / risk-off) üstte gösterilir.
+- **AI kararına teknik girdi**: AI artık fiyat listesinin yanında her adayın
+  teknik özetini, açık pozisyonların teknik durumunu ve stop/hedef seviyelerini
+  görür.
+- **Çoklu teyit kuralları**: Alım için trend + momentum + hacim + risk/ödül
+  teyidi; SMA5 üzerine hacimli geçiş, MACD pozitifliği, RSI 45-68, ADX>=20 ve
+  +DI>-DI, hacim oranı >=1.2 gibi koşullar prompta açıkça yazılır.
+- **FOMO ve düşen bıçak filtresi**: SMA20'den %8+ uzaklaşan, aşırı alım
+  bölgesindeki veya güçlü düşüş trendindeki hisselerde yeni alım reddedilir.
+- **Pozisyon disiplini**: Yeni alımda hisse başına en fazla %25 portföy ağırlığı
+  ve en fazla 6 hisse sınırı uygulanır; aşan emirler kısmi uygulanır veya
+  reddedilir.
+- **Stop ve hedef**: AI her alım için stop ve hedef üretir; bunlar Kararlar,
+  Emir Fişi ve kopyalanan emir metninde görünür.
+- **Senaryo özeti**: AI karar özetinde boğa / nötr / ayı senaryosunu ve yaklaşık
+  olasılığını belirtir; işlem yalnızca en olası senaryoya göre yapılır.
+- **Not**: Bu çerçeve teknik teyit ve risk yönetimini güçlendirir; isabet veya
+  kâr garantisi değildir. Yatırım tavsiyesi değildir.
 
 ## V2.7 yenilikleri
 
@@ -270,6 +298,35 @@ trading deneyi açar:
 - **Manuel kontrol**: “⚡ Şimdi Karar Ver” ile istediğiniz an tek karar
   çalıştırabilirsiniz. Duraklat/Devam Et ile otomatik kararları durdurabilirsiniz.
 
+### Hisse Seven tarzı teknik çerçeve
+
+YouTube’daki **Hisse Seven** kanalının videolarında tekrar eden yaklaşım
+incelenerek AI Portföy karar motoruna uyarlandı:
+
+- **Çoklu teyit**: Tek göstergeyle karar verilmez; trend (SMA5/20/50/200),
+  momentum (RSI, MACD), trend gücü (ADX, +DI/-DI), hacim (hacim oranı, MFI, OBV)
+  ve risk/ödül birlikte değerlendirilir.
+- **Ön tarama**: Fiyatın SMA5 üzerine hacimli geçişi, MACD histogramının pozitif
+  olması ve RSI’nın 45-68 bandında kalması aranır. Hacimsiz kırılım şüpheli sayılır.
+- **FOMO filtresi**: SMA20’den %8’den fazla uzaklaşan, RSI’sı aşırı alım
+  bölgesinde olan veya direncin hemen altında olan hisselerde yeni alım açılmaz.
+- **Düşen bıçak filtresi**: Fiyat SMA50 altında, -DI +DI’dan güçlü ve ADX>=25 ise
+  alım yapılmaz.
+- **Senaryo**: Boğa / nötr / ayı senaryoları ve yaklaşık olasılıkları yazılır;
+  işlem yalnızca en olası senaryoya göre yapılır.
+- **Stop ve hedef**: Her alımda ATR bazlı stop (yaklaşık 1-1.5 ATR) ve hedef
+  belirlenir; risk/ödül 1.5’in altındaysa işlem yapılmaz.
+- **Pozisyon disiplini**: Hisse başına en fazla %25 portföy, en fazla 6 hisse;
+  risk-off piyasada skor eşiği yükseltilir ve pozisyon küçültülür.
+
+**Teknik** sekmesi, AI’nın gördüğü taramayı gösterir: ilk 12 aday, skor, kurulum,
+trend, RSI, hacim, ADX/DI, ATR%, SMA20 farkı, risk/ödül, stop ve hedef. Veriler
+günlük Yahoo Finance mumlarından hesaplanır ve 10 dakika önbelleklenir.
+
+> Bu çerçeve teknik teyit ve risk yönetimini güçlendirir; **isabet veya kâr
+> garantisi değildir**. Kanalın geçmiş performansı geleceği garanti etmez.
+> Yatırım tavsiyesi değildir.
+
 > Tamamen sanal işlemdir; gerçek emir gönderilmez. Fiyatlar Yahoo Finance'ten
 > gecikmeli gelebilir. Sonuçlar bilgilendirme amaçlıdır, yatırım tavsiyesi
 > değildir.
@@ -393,6 +450,7 @@ APP_SECRET=uzun-rastgele-bir-anahtar
 | `POST /api/notifications/read` | Bildirimleri okundu işaretle | — |
 | `GET/PUT /api/notification-settings` | Takip/AI kontrol ayarları | — |
 | `GET /api/sim` | Sanal portföy durumu, işlemler, kararlar, haftalık rapor | — |
+| `GET /api/sim/technicals` | BIST100 teknik tarama: adaylar, skor, stop/hedef, rejim | — |
 | `POST /api/sim/start` | Ayarlanabilir bütçeyle sanal simülasyonu başlat | — |
 | `POST /api/sim/settings` | Karar sıklığını değiştir (15/30/60/120/240 dk) | — |
 | `POST /api/sim/reset` | Yeni bütçeyle simülasyonu sıfırla | — |

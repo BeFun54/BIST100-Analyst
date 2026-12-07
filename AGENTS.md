@@ -1,9 +1,10 @@
-# BIST100 Analist V2.7 — agent instructions
+# BIST100 Analist V2.8 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
-formasyon taramasi, haber destekli AI analizi ve 5.000 TL sanal AI portfoy
-simulasyonu (paper trading).
+formasyon taramasi, Hisse Seven tarzi coklu teyitli teknik tarama, haber
+destekli AI analizi ve ayarlanabilir butceli sanal AI portfoy simulasyonu
+(paper trading).
 Iki ayni islevdeki sunucu vardir: Node.js (`server.js`, primary) ve Python
 stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 
@@ -56,8 +57,12 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   hesap/pozisyon/islem/karar/hafta ve emir fisi isaret tablolari.
 - `lib/auth.js` — sifre hash (scrypt), oturum cerezi, CSRF/hiz siniri yardimlari,
   AES-256-GCM sifreleme.
-- `lib/sim.js` — AI sanal portfoy motoru: 5.000 TL baslangic, long-only emir
-  dogrulama, nakit/pozisyon yonetimi, saatlik zamanlayici, haftalik kapanis.
+- `lib/sim.js` — AI sanal portfoy motoru: ayarlanabilir baslangic butcesi,
+  long-only emir dogrulama, nakit/pozisyon yonetimi, saatlik zamanlayici,
+  haftalik kapanis, teknik tarama girdisi ve FOMO/downtrend/agirlik guardrail'leri.
+- `lib/teknik.js` — Hisse Seven tarzi teknik tarama: SMA5/20/50/200, RSI, MACD,
+  ADX/+DI/-DI, hacim orani, ATR, Bollinger, Aroon, MFI, OBV, lineer regresyon,
+  destek/direnc, stop/hedef, 0-100 skor ve XU100 rejimi. 10 dk onbellek.
 - `lib/patterns.js` — v2 formasyon motoru: trend/geometri/ kirilim tazeligi
   kontrolleri, bayrak/kama duzeltmeleri, RSI/SMA/ATR gostergeleri.
 - `lib/yahoo.js` — Yahoo Finance proxy. `lib/gold.js` — Altin kaynagi:
@@ -72,7 +77,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
   emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-10`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-11`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -95,6 +100,8 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - `GET/PUT /api/notification-settings` — Takip/AI kontrol ayarlari
 - `GET /api/sim` — Sanal portfoy durumu (pozisyon/islem/karar/hafta) +
   `ticketMarks` + `approvedPortfolio`
+- `GET /api/sim/technicals` — BIST100 teknik tarama (adaylar, skor, stop/hedef,
+  XU100 rejimi; 10 dk onbellek)
 - `POST /api/sim/start` — Ayarlanabilir butceyle (1.000–1.000.000 TL) sanal
   portfoyu baslat
 - `POST /api/sim/settings` — Karar sikligini degistir (15/30/60/120/240 dk)
@@ -155,9 +162,21 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   isaretlerde fis fiyat/adedi, farkli isaretlerde `actual_price`/`actual_qty`
   kullanilir. Midas hesabinin tamami degildir; sanal portfoyu degistirmez.
   `state.simPortfolioView` istemcide secili gorunumu tutar.
-- Sanal portfoy 5.000 TL ile bir kez baslar, haftalik sifirlanmaz; Cuma 18:30'da
-  haftalik rapor kapanir, pozisyonlar tasinir. Long-only, komisyonsuz, tam sayi
-  lot; gecersiz/nakit ustu emirler reddedilir veya kismi uygulanir.
+- Teknik tarama `lib/teknik.js` icinde; `buildDecisionInput` her kararda
+  `teknik.getTechnicals({holdings})` cagirir ve AI promptuna ilk 12 aday +
+  pozisyonlarin teknik durumunu ekler. `applyDecision` guardrail'leri:
+  - `overextended && !breakout` -> alim reddi (SMA20 +%8 / RSI cok yuksek)
+  - `downtrend && ADX>=25 && -DI>+DI` -> alim reddi
+  - yeni pozisyon basina en fazla %25 portfoy, en fazla 6 hisse; asan emir
+    kismi uygulanir veya reddedilir.
+  AI JSON'unda `stop`/`target` alanlari opsiyonel; yoksa `teknik` snapshot'indan
+  doldurulur. Kararlar/Emir Fisi ve kopya metni bu seviyeleri gosterir.
+  `GET /api/sim/technicals` Teknik sekmesini besler; `state.simTechnicals`
+  istemcide 10 dk onbellek gibi tutulur, "Yenile" ile tazelenir.
+- Sanal portfoy varsayilan 5.000 TL ile baslar (1.000–1.000.000 TL ayarlanabilir),
+  haftalik sifirlanmaz; Cuma 18:30'da haftalik rapor kapanir, pozisyonlar tasinir.
+  Long-only, komisyonsuz, tam sayi lot; gecersiz/nakit ustu emirler reddedilir
+  veya kismi uygulanir.
 - Ayni kullanici icin es zamanli iki AI karari engellenir (`runningUsers`);
   zamanlayici 30 sn'de bir kontrol eder, `last_run_key` ile saat basina tek karar.
 - Grafikten varlik ekleme formu `buildChartAddForm` ile ana listede ve buyutme

@@ -26,6 +26,7 @@ const ai = require('./lib/ai');
 const db = require('./lib/db');
 const auth = require('./lib/auth');
 const sim = require('./lib/sim');
+const teknik = require('./lib/teknik');
 const { BIST100, bySymbol } = require('./data/bist100');
 const {
   PATTERN_LIBRARY,
@@ -1357,6 +1358,33 @@ async function handleApi(req, res, urlObj) {
     } catch (e) {
       return sendJson(res, 500, {
         error: 'Sanal portfoy alinamadi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
+  if (p === '/api/sim/technicals') {
+    if (req.method !== 'GET') {
+      return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    }
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const positions = db.listSimPositions(user.id);
+      const data = await teknik.getTechnicals({
+        holdings: positions.map((x) => x.symbol)
+      });
+      return sendJson(res, 200, {
+        updatedAt: data.updatedAt,
+        scanSize: data.scanSize,
+        market: data.market,
+        candidates: data.candidates,
+        holdings: data.holdings
+      });
+    } catch (e) {
+      return sendJson(res, 502, {
+        error: 'Teknik tarama alinamadi',
         detail: String((e && e.message) || e)
       });
     }

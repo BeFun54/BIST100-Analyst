@@ -65,6 +65,8 @@ const state = {
   sim: null,
   ticketDecisionId: null,
   simPortfolioView: 'approved',
+  simTechnicals: null,
+  simTechLoading: false,
   openSymbol: null,
   range: '1y',
   favOnly: false,
@@ -1348,6 +1350,7 @@ function switchSimTab(tabId) {
   document.querySelectorAll('.sim-tab-panel').forEach((p) => {
     p.classList.toggle('active', p.id === tabId);
   });
+  if (tabId === 'sim-technicals') loadSimTechnicals();
 }
 
 function renderSim() {
@@ -1821,6 +1824,216 @@ function renderSimTrades(s) {
     '</tbody></table></div>';
 }
 
+async function loadSimTechnicals(force) {
+  const el = document.getElementById('sim-technicals');
+  if (!el) return;
+  if (!state.user) {
+    el.innerHTML =
+      '<div class="sim-empty">Teknik tarama için hesabınıza giriş yapın.</div>';
+    return;
+  }
+  if (state.simTechLoading) return;
+  if (state.simTechnicals && !force) {
+    renderSimTechnicals();
+    return;
+  }
+  state.simTechLoading = true;
+  el.innerHTML =
+    '<div class="sim-empty">Teknik tarama hazırlanıyor…<br><span class="muted">BIST100 günlük verileri taranıyor; ilk yükleme birkaç saniye sürebilir.</span></div>';
+  try {
+    const res = await fetch('/api/sim/technicals', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.detail || 'Teknik tarama alınamadı');
+    state.simTechnicals = data;
+    renderSimTechnicals();
+  } catch (e) {
+    el.innerHTML =
+      '<div class="sim-empty"><b>Teknik tarama alınamadı.</b><br>' +
+      escHtml(e.message || '') +
+      '<br><button class="btn btn-small" type="button" data-tech-retry="1">Tekrar dene</button></div>';
+    const retry = el.querySelector('[data-tech-retry]');
+    if (retry) retry.addEventListener('click', () => loadSimTechnicals(true));
+  } finally {
+    state.simTechLoading = false;
+  }
+}
+
+function techScoreClass(score) {
+  if (score >= 70) return 'high';
+  if (score >= 50) return 'mid';
+  return 'low';
+}
+
+function renderSimTechnicals() {
+  const el = document.getElementById('sim-technicals');
+  const data = state.simTechnicals;
+  if (!el || !data) return;
+
+  const market = data.market || null;
+  const regime = market && market.regime ? market.regime : 'bilinmiyor';
+  const regimeCls =
+    regime === 'risk-on' ? 'risk-on' : regime === 'risk-off' ? 'risk-off' : 'neutral';
+  const marketLine = market
+    ? '<div class="tech-regime ' +
+      regimeCls +
+      '"><b>XU100 ' +
+      fmtPrice(market.price) +
+      '</b> · günlük ' +
+      fmtPct(market.dayChangePct) +
+      ' · SMA50 ' +
+      fmtPrice(market.sma50) +
+      ' · RSI ' +
+      (market.rsi14 == null ? '—' : nf0.format(market.rsi14)) +
+      ' · rejim <b>' +
+      escHtml(regime) +
+      '</b></div>'
+    : '';
+
+  const rows = (data.candidates || [])
+    .map((s) => {
+      const adx =
+        s.adx14 == null
+          ? '—'
+          : nf0.format(s.adx14) +
+            (s.plusDI != null && s.minusDI != null ? (s.plusDI > s.minusDI ? ' ↑' : ' ↓') : '');
+      const vol = s.volRatio == null ? '—' : 'x' + nf2.format(s.volRatio);
+      const rr = s.rr == null ? '—' : nf2.format(s.rr);
+      const flags = (s.flags || []).join(' · ');
+      return (
+        '<tr>' +
+        '<td><b>' +
+        escHtml(s.symbol) +
+        '</b>' +
+        (s.name ? '<br><small class="muted">' + escHtml(s.name) + '</small>' : '') +
+        '</td>' +
+        '<td class="num"><span class="tech-score ' +
+        techScoreClass(s.score) +
+        '">' +
+        s.score +
+        '</span></td>' +
+        '<td>' +
+        escHtml(s.setup || '—') +
+        (flags ? '<br><small class="muted">' + escHtml(flags) + '</small>' : '') +
+        '</td>' +
+        '<td>' +
+        escHtml(s.trend || '—') +
+        '</td>' +
+        '<td class="num">' +
+        (s.rsi14 == null ? '—' : nf0.format(s.rsi14)) +
+        '</td>' +
+        '<td class="num">' +
+        vol +
+        '</td>' +
+        '<td class="num">' +
+        adx +
+        '</td>' +
+        '<td class="num">' +
+        (s.atrPct == null ? '—' : '%' + nf2.format(s.atrPct)) +
+        '</td>' +
+        '<td class="num ' +
+        cls(s.distSma20) +
+        '">' +
+        (s.distSma20 == null ? '—' : fmtSigned(s.distSma20) + '%') +
+        '</td>' +
+        '<td class="num">' +
+        rr +
+        '</td>' +
+        '<td class="num">' +
+        (s.stop == null ? '—' : fmtPrice(s.stop) + ' ₺') +
+        '</td>' +
+        '<td class="num">' +
+        (s.target == null ? '—' : fmtPrice(s.target) + ' ₺') +
+        '</td>' +
+        '</tr>'
+      );
+    })
+    .join('');
+
+  const heldRows = (data.holdings || [])
+    .map(
+      (s) =>
+        '<tr>' +
+        '<td><b>' +
+        escHtml(s.symbol) +
+        '</b></td>' +
+        '<td class="num"><span class="tech-score ' +
+        techScoreClass(s.score) +
+        '">' +
+        s.score +
+        '</span></td>' +
+        '<td>' +
+        escHtml(s.setup || '—') +
+        '</td>' +
+        '<td>' +
+        escHtml(s.trend || '—') +
+        '</td>' +
+        '<td class="num">' +
+        (s.rsi14 == null ? '—' : nf0.format(s.rsi14)) +
+        '</td>' +
+        '<td class="num">' +
+        (s.volRatio == null ? '—' : 'x' + nf2.format(s.volRatio)) +
+        '</td>' +
+        '<td class="num">' +
+        (s.adx14 == null ? '—' : nf0.format(s.adx14)) +
+        '</td>' +
+        '<td class="num">' +
+        (s.atrPct == null ? '—' : '%' + nf2.format(s.atrPct)) +
+        '</td>' +
+        '<td class="num ' +
+        cls(s.distSma20) +
+        '">' +
+        (s.distSma20 == null ? '—' : fmtSigned(s.distSma20) + '%') +
+        '</td>' +
+        '<td class="num">' +
+        (s.rr == null ? '—' : nf2.format(s.rr)) +
+        '</td>' +
+        '<td class="num">' +
+        (s.stop == null ? '—' : fmtPrice(s.stop) + ' ₺') +
+        '</td>' +
+        '<td class="num">' +
+        (s.target == null ? '—' : fmtPrice(s.target) + ' ₺') +
+        '</td>' +
+        '</tr>'
+    )
+    .join('');
+
+  el.innerHTML =
+    '<div class="tech-head">' +
+    '<div><b>Hisse Seven tarzı teknik tarama</b>' +
+    '<span class="muted">Trend + momentum + hacim + risk/ödül. Skor 0-100; ' +
+    (data.scanSize || 0) +
+    ' hisse tarandı.</span></div>' +
+    '<button id="simTechRefresh" class="btn btn-small" type="button">↻ Yenile</button>' +
+    '</div>' +
+    marketLine +
+    '<div class="sim-table-wrap"><table class="sim-table tech-table">' +
+    '<thead><tr><th>Hisse</th><th class="num">Skor</th><th>Kurulum</th><th>Trend</th>' +
+    '<th class="num">RSI</th><th class="num">Hacim</th><th class="num">ADX/DI</th>' +
+    '<th class="num">ATR%</th><th class="num">SMA20</th><th class="num">R/R</th>' +
+    '<th class="num">Stop</th><th class="num">Hedef</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="12" class="sim-empty">Aday bulunamadı.</td></tr>') +
+    '</tbody></table></div>' +
+    (heldRows
+      ? '<div class="sim-section-title">Açık pozisyonlar</div>' +
+        '<div class="sim-table-wrap"><table class="sim-table tech-table">' +
+        '<thead><tr><th>Hisse</th><th class="num">Skor</th><th>Kurulum</th><th>Trend</th>' +
+        '<th class="num">RSI</th><th class="num">Hacim</th><th class="num">ADX/DI</th>' +
+        '<th class="num">ATR%</th><th class="num">SMA20</th><th class="num">R/R</th>' +
+        '<th class="num">Stop</th><th class="num">Hedef</th></tr></thead><tbody>' +
+        heldRows +
+        '</tbody></table></div>'
+      : '') +
+    '<div class="tech-note">Bu tablo AI kararının gördüğü teknik özettir; yatırım tavsiyesi değildir. ' +
+    'Veriler günlük mumlardan hesaplanır ve 10 dakika önbelleklenir. Skor bir olasılık değil, ' +
+    'trend/momentum/hacim/risk uyumudur.</div>';
+
+  const btn = document.getElementById('simTechRefresh');
+  if (btn) btn.addEventListener('click', () => loadSimTechnicals(true));
+}
+
 function renderSimDecisions(s) {
   const el = document.getElementById('sim-decisions');
   if (!el) return;
@@ -1855,6 +2068,12 @@ function renderSimDecisions(s) {
             nf0.format(qty) +
             ' adet</span>' +
             (a.price != null ? '<span>' + fmtPrice(a.price) + ' ₺</span>' : '') +
+            (a.stop != null
+              ? '<span class="sim-action-level">Stop ' + fmtPrice(a.stop) + ' ₺</span>'
+              : '') +
+            (a.target != null
+              ? '<span class="sim-action-level">Hedef ' + fmtPrice(a.target) + ' ₺</span>'
+              : '') +
             (a.realizedPnl != null
               ? '<span class="sim-pnl ' +
                 cls(a.realizedPnl) +
@@ -1863,7 +2082,7 @@ function renderSimDecisions(s) {
                 ' ₺</span>'
               : '') +
             '<span class="sim-action-status">' +
-            (rejected ? 'reddedildi' : 'gerçekleşti') +
+            (rejected ? 'reddedildi' : a.trimmed ? 'kısmi' : 'gerçekleşti') +
             '</span>' +
             '<span class="sim-reason">' +
             escHtml(a.reason || '') +
@@ -2089,6 +2308,14 @@ function renderSimTickets(s) {
         '<span>Tutar<b>' +
         fmtPrice(qty * price) +
         ' ₺</b></span>' +
+        (a.stop != null || a.target != null
+          ? '<span>Stop<b>' +
+            (a.stop == null ? '—' : fmtPrice(a.stop) + ' ₺') +
+            '</b></span>' +
+            '<span>Hedef<b>' +
+            (a.target == null ? '—' : fmtPrice(a.target) + ' ₺') +
+            '</b></span>'
+          : '') +
         '</div>' +
         '<div class="ticket-reason">' +
         escHtml(a.reason || 'Gerekçe belirtilmedi.') +
@@ -2258,6 +2485,8 @@ function buildTicketText(a, d) {
     'Tutar: ' + fmtPrice(qty * price) + ' TL',
     'Gerekçe: ' + (a.reason || '—')
   ];
+  if (a.stop != null) lines.push('Stop: ' + fmtPrice(a.stop) + ' TL');
+  if (a.target != null) lines.push('Hedef: ' + fmtPrice(a.target) + ' TL');
   if (cur != null) lines.push('Güncel fiyat (bilgi): ' + fmtPrice(cur) + ' TL');
   lines.push('');
   lines.push('Not: AI Portföy sanal kararıdır; Midas’ta manuel onaylayın.');
@@ -2514,6 +2743,7 @@ async function simReset() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Simülasyon sıfırlanamadı');
     state.sim = data.state || state.sim;
+    state.simTechnicals = null;
     updateSimBadge();
     renderSim();
   } catch (e) {
@@ -2958,6 +3188,7 @@ async function logoutAccount() {
   await loadNotifications();
   scheduleAiWatch();
   state.sim = null;
+  state.simTechnicals = null;
   updateSimBadge();
   renderSim();
   updateAccountState();
