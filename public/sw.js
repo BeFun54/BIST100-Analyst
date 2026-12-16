@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'bist100-analist-v2-11';
+const CACHE_NAME = 'bist100-analist-v2-12';
 const APP_SHELL = [
   '/',
   '/index.html',

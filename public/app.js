@@ -2911,7 +2911,76 @@ function showAccountLoggedMessage(text, kind) {
   elMsg.style.display = 'block';
 }
 
+function resetAccountPasswordForm() {
+  const form = document.getElementById('accountPassForm');
+  const msg = document.getElementById('accountPassMessage');
+  if (form) form.style.display = 'none';
+  ['accountCurrentPassword', 'accountNewPassword', 'accountNewPassword2'].forEach((id) => {
+    const inp = document.getElementById(id);
+    if (inp) inp.value = '';
+  });
+  if (msg) {
+    msg.style.display = 'none';
+    msg.textContent = '';
+  }
+}
+
+function showAccountPassMessage(text, kind) {
+  const elMsg = document.getElementById('accountPassMessage');
+  if (!elMsg) return;
+  elMsg.textContent = text;
+  elMsg.className = 'ai-config-message ' + (kind === 'ok' ? 'ok' : 'err');
+  elMsg.style.display = 'block';
+}
+
+async function changeAccountPassword() {
+  const curEl = document.getElementById('accountCurrentPassword');
+  const newEl = document.getElementById('accountNewPassword');
+  const new2El = document.getElementById('accountNewPassword2');
+  const currentPassword = curEl ? curEl.value : '';
+  const newPassword = newEl ? newEl.value : '';
+  const newPassword2 = new2El ? new2El.value : '';
+  if (!currentPassword) {
+    showAccountPassMessage('Mevcut şifrenizi girin.', 'err');
+    return;
+  }
+  if (!newPassword || newPassword.length < 8) {
+    showAccountPassMessage('Yeni şifre en az 8 karakter olmalı.', 'err');
+    return;
+  }
+  if (newPassword !== newPassword2) {
+    showAccountPassMessage('Yeni şifreler eşleşmiyor.', 'err');
+    return;
+  }
+  if (currentPassword === newPassword) {
+    showAccountPassMessage('Yeni şifre mevcut şifreyle aynı olamaz.', 'err');
+    return;
+  }
+  const btn = document.getElementById('accountPassSave');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Şifre güncellenemedi');
+    resetAccountPasswordForm();
+    showAccountLoggedMessage(
+      'Şifre güncellendi. Diğer cihazlardaki oturumlar kapatıldı.',
+      'ok'
+    );
+  } catch (e) {
+    showAccountPassMessage(e.message || 'Şifre güncellenemedi', 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function showAccountGuestView() {
+  resetAccountPasswordForm();
   const guest = document.getElementById('accountGuest');
   const logged = document.getElementById('accountLogged');
   const unavailable = document.getElementById('accountUnavailable');
@@ -2921,6 +2990,7 @@ function showAccountGuestView() {
 }
 
 function showAccountLoggedView() {
+  resetAccountPasswordForm();
   const guest = document.getElementById('accountGuest');
   const logged = document.getElementById('accountLogged');
   const unavailable = document.getElementById('accountUnavailable');
@@ -2980,6 +3050,7 @@ function openAccountModal() {
 function closeAccountModal() {
   const modal = document.getElementById('accountModal');
   if (modal) modal.classList.add('hidden');
+  resetAccountPasswordForm();
   if (accountPromptResolver) {
     const resolve = accountPromptResolver;
     accountPromptResolver = null;
@@ -5690,6 +5761,36 @@ async function init() {
     }
   });
   document.getElementById('accountLogoutBtn').addEventListener('click', logoutAccount);
+  const passToggle = document.getElementById('accountPassToggle');
+  if (passToggle) {
+    passToggle.addEventListener('click', () => {
+      const form = document.getElementById('accountPassForm');
+      if (!form) return;
+      const open = form.style.display === 'none' || !form.style.display;
+      if (open) {
+        form.style.display = 'flex';
+        const cur = document.getElementById('accountCurrentPassword');
+        if (cur) cur.focus();
+      } else {
+        resetAccountPasswordForm();
+      }
+    });
+  }
+  const passCancel = document.getElementById('accountPassCancel');
+  if (passCancel) passCancel.addEventListener('click', resetAccountPasswordForm);
+  const passSave = document.getElementById('accountPassSave');
+  if (passSave) passSave.addEventListener('click', changeAccountPassword);
+  ['accountCurrentPassword', 'accountNewPassword', 'accountNewPassword2'].forEach((id) => {
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          changeAccountPassword();
+        }
+      });
+    }
+  });
   document.getElementById('accountImportBtn').addEventListener('click', importLocalAssets);
   document.getElementById('accountImportYes').addEventListener('click', () => resolveAccountImportPrompt(true));
   document.getElementById('accountImportNo').addEventListener('click', () => resolveAccountImportPrompt(false));

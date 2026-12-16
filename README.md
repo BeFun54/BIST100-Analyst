@@ -1,13 +1,27 @@
-# BIST100 Analist V2.8
+# BIST100 Analist V2.9
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
 fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy**, **Hisse Seven
-tarzı çoklu teyitli teknik tarama** ve haber destekli **yapay zeka
-analizlerini** tek ekranda birleştiren web uygulaması.
+tarzı çoklu teyitli teknik tarama**, **şifre değiştirme** ve haber destekli
+**yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.8.0 — Teknik Tarama ve AI Portföy](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.8.0)
+**Son sürüm:** [v2.9.0 — Şifre Değiştirme](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.9.0)
+
+## V2.9 yenilikleri
+
+- **Şifre değiştirme**: Hesap penceresinde **🔑 Şifre Değiştir** bölümü. Mevcut
+  şifre, yeni şifre ve yeni şifre tekrarı girilir; yeni şifre en az 8 karakter
+  olmalıdır.
+- **Güvenli oturum yenileme**: Şifre değişince diğer cihazlardaki oturumlar
+  kapatılır, bu cihaz yeni oturumla açık kalır.
+- **Doğrulama**: Mevcut şifre yanlışsa, yeni şifre kısaysa veya mevcut şifreyle
+  aynıysa işlem reddedilir. Denemeler hız sınırına tabidir.
+- **Şifreler görülemez**: `scrypt` ile tek yönlü hashlenir; düz metin saklanmaz.
+  Şifre unutulursa görüntülenemez, sıfırlanması gerekir.
+- **Tek kullanıcı akışı**: “Şifremi unuttum” e-postası yoktur; bu uygulama yerel
+  ve kişisel kullanım içindir.
 
 ## V2.8 yenilikleri
 
@@ -198,6 +212,16 @@ analizlerini** tek ekranda birleştiren web uygulaması.
 - Hesaplar **Node.js 22.5+** (yerleşik `node:sqlite`) gerektirir. Node 18'de
   uygulama misafir modunda çalışır; Python yedeğinde hesap/senkron yoktur.
 - Veritabanı: `data/bist100.db` (gitignore'da).
+
+### Şifre değiştirme
+
+Giriş yaptıktan sonra **👤 Hesap → 🔑 Şifre Değiştir** bölümünü açın:
+
+- Mevcut şifrenizi ve yeni şifrenizi (en az 8 karakter, iki kez) girin.
+- Mevcut şifre yanlışsa, yeni şifre kısaysa veya mevcut şifreyle aynıysa işlem yapılmaz.
+- Şifre değişince **diğer cihazlardaki oturumlar kapatılır**; bu cihaz açık kalır.
+- Şifreler `scrypt` ile tek yönlü hashlenir; düz metin saklanmaz ve görüntülenemez.
+  Şifre unutulursa sıfırlanması gerekir; “şifremi unuttum” akışı yoktur.
 
 ### Cihazlar arası kullanım
 
@@ -439,8 +463,9 @@ APP_SECRET=uzun-rastgele-bir-anahtar
 | `GET /api/news?symbol=X` | Google Haberler | 10 dk |
 | `POST /api/auth/register` | Hesap oluştur (e-posta/şifre) | — |
 | `POST /api/auth/login` | Giriş / oturum çerezi | — |
-| `POST /api/auth/logout` | Çıkış | — |
-| `GET /api/auth/me` | Oturum bilgisi | — |
+| `POST /api/auth/logout` | Çıkış | - |
+| `POST /api/auth/change-password` | Oturum açıkken şifre değiştir; diğer oturumları kapat | - |
+| `GET /api/auth/me` | Oturum bilgisi | - |
 | `PUT/DELETE /api/auth/ai-key` | Hesapta şifreli AI anahtarı | — |
 | `GET/POST /api/assets` | Kullanıcı varlıkları | — |
 | `POST /api/assets/import` | Yerel varlıkları hesaba aktar | — |

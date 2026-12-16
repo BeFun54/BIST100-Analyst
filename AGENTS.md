@@ -1,4 +1,4 @@
-# BIST100 Analist V2.8 — agent instructions
+# BIST100 Analist V2.9 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -53,8 +53,8 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   anahtar, model listesi, formasyon dogrulama, haber destekli promptlar, sanal
   portfoy al/sat karari.
 - `lib/db.js` — SQLite hesap katmani (node:sqlite): kullanici, oturum, varlik,
-  favori, bildirim, kullanici ayari, sifreli AI anahtari, sanal portfoy
-  hesap/pozisyon/islem/karar/hafta ve emir fisi isaret tablolari.
+  favori, bildirim, kullanici ayari, sifreli AI anahtari, sifre guncelleme, sanal
+  portfoy hesap/pozisyon/islem/karar/hafta ve emir fisi isaret tablolari.
 - `lib/auth.js` — sifre hash (scrypt), oturum cerezi, CSRF/hiz siniri yardimlari,
   AES-256-GCM sifreleme.
 - `lib/sim.js` — AI sanal portfoy motoru: ayarlanabilir baslangic butcesi,
@@ -77,7 +77,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
   emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-11`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-12`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -92,6 +92,8 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 - `GET /api/news?symbol=X` — Google Haberler (10 dk)
 - `POST /api/auth/register` — Hesap olustur (e-posta/sifre, scrypt)
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/auth/change-password` — Girisli kullanici sifresini degistirir;
+  mevcut sifreyi dogrular, tum oturumlari silip bu cihazda yeni oturum acar.
 - `PUT/DELETE /api/auth/ai-key` — Hesapta AES-256-GCM sifreli AI anahtari
 - `GET/POST /api/assets`, `POST /api/assets/import`, `DELETE /api/assets/:id`
 - `GET/POST /api/favorites`
@@ -177,6 +179,14 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   haftalik sifirlanmaz; Cuma 18:30'da haftalik rapor kapanir, pozisyonlar tasinir.
   Long-only, komisyonsuz, tam sayi lot; gecersiz/nakit ustu emirler reddedilir
   veya kismi uygulanir.
+- Sifreler `scrypt` ile hashlenir (`lib/auth.js`); duz metin saklanmaz ve
+  goruntulenemez. "Sifremi unuttum" akisi bilerek yoktur; tek kullanicili yerel
+  kurulumda sifre kaybi `data/bist100.db` uzerinden sifirlanir.
+- Sifre degistirme (`POST /api/auth/change-password`) giris ister, mevcut sifreyi
+  dogrular, yeni sifre en az 8 karakter ve eskisinden farkli olmalidir; basarida
+  `db.deleteUserSessions` + `auth.createUserSession` ile diger cihaz oturumlari
+  kapatilir. `lib/db.js: updateUserPassword` kullanilir. UI: Hesap penceresinde
+  "Sifre Degistir" formu (`accountPassToggle`, `accountPassForm`).
 - Ayni kullanici icin es zamanli iki AI karari engellenir (`runningUsers`);
   zamanlayici 30 sn'de bir kontrol eder, `last_run_key` ile saat basina tek karar.
 - Grafikten varlik ekleme formu `buildChartAddForm` ile ana listede ve buyutme

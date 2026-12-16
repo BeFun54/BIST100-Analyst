@@ -811,6 +811,19 @@ body::before {
 .account-prompt-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .account-prompt-actions .btn { flex: 1 1 auto; }
 
+.account-pass { display: flex; flex-direction: column; gap: 8px; }
+.account-pass-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(94, 167, 255, 0.06);
+  border: 1px solid rgba(94, 167, 255, 0.18);
+}
+.account-pass-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.account-pass-actions .btn { flex: 1 1 auto; }
+
 .ai-config-check {
   display: flex;
   align-items: flex-start;

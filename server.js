@@ -988,6 +988,61 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (p === '/api/auth/change-password') {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
+    if (!accountsAvailable(res)) return;
+    const user = requireUser(req, res);
+    if (!user) return;
+    const ip = auth.clientIp(req);
+    const rl = auth.rateLimit('change-password:' + ip, 8, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return sendJson(res, 429, {
+        error: 'Çok fazla şifre denemesi. Lütfen biraz sonra tekrar deneyin.',
+        retryAfter: rl.retryAfter
+      });
+    }
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (e) {
+      return sendJson(res, 400, { error: String((e && e.message) || 'Geçersiz istek') });
+    }
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (!currentPassword) {
+      return sendJson(res, 400, { error: 'Mevcut şifre gerekli.' });
+    }
+    if (!auth.isValidPassword(newPassword)) {
+      return sendJson(res, 400, { error: 'Yeni şifre en az 8 karakter olmalıdır.' });
+    }
+    if (currentPassword === newPassword) {
+      return sendJson(res, 400, { error: 'Yeni şifre mevcut şifreyle aynı olamaz.' });
+    }
+    try {
+      const row = db.findUserById(user.id);
+      if (!row) return sendJson(res, 401, { error: 'Oturum bulunamadı.' });
+      const ok = await auth.verifyPassword(
+        currentPassword,
+        row.password_hash,
+        row.password_salt
+      );
+      if (!ok) {
+        return sendJson(res, 400, { error: 'Mevcut şifre hatalı.' });
+      }
+      const { hash, salt } = await auth.hashPassword(newPassword);
+      db.updateUserPassword(row.id, hash, salt);
+      // Güvenlik: diğer cihazlardaki oturumları kapat, bu cihazı yeniden oturumla.
+      db.deleteUserSessions(row.id);
+      auth.createUserSession(req, res, row.id);
+      return sendJson(res, 200, { ok: true });
+    } catch (e) {
+      return sendJson(res, 500, {
+        error: 'Şifre güncellenemedi',
+        detail: String((e && e.message) || e)
+      });
+    }
+  }
+
   if (p === '/api/auth/me') {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Yontem desteklemiyor' });
     if (!accountsAvailable(res)) return;

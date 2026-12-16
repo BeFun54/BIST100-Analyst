@@ -316,6 +316,22 @@
           <button id="accountLogoutBtn" class="btn" type="button">Çıkış Yap</button>
         </div>
         <div id="accountLoggedMessage" class="ai-config-message" style="display:none;"></div>
+        <div class="account-pass">
+          <button id="accountPassToggle" class="btn" type="button">🔑 Şifre Değiştir</button>
+          <div id="accountPassForm" class="account-pass-form" style="display:none;">
+            <label class="ai-config-label">Mevcut şifre</label>
+            <input id="accountCurrentPassword" class="ai-config-input" type="password" autocomplete="current-password" placeholder="Mevcut şifreniz" />
+            <label class="ai-config-label">Yeni şifre</label>
+            <input id="accountNewPassword" class="ai-config-input" type="password" autocomplete="new-password" placeholder="En az 8 karakter" />
+            <label class="ai-config-label">Yeni şifre (tekrar)</label>
+            <input id="accountNewPassword2" class="ai-config-input" type="password" autocomplete="new-password" placeholder="Yeni şifreyi tekrar girin" />
+            <div class="account-pass-actions">
+              <button id="accountPassSave" class="btn btn-ai" type="button">Şifreyi Güncelle</button>
+              <button id="accountPassCancel" class="btn" type="button">Vazgeç</button>
+            </div>
+            <div id="accountPassMessage" class="ai-config-message" style="display:none;"></div>
+          </div>
+        </div>
         <div id="accountImportPrompt" class="account-prompt" style="display:none;">
           <span id="accountImportText"></span>
           <div class="account-prompt-actions">
