@@ -1,7 +1,7 @@
 {
   "name": "bist100-analist-v2",
-  "version": "2.9.0",
-  "description": "BIST100 Analist V2.9: canli takip, AI analiz, teknik tarama, AI sanal portfoy, Midas emir fisi/takibi, onaylanan fislerden portfoy, sifre degistirme, PWA ve Glassmorphism tema.",
+  "version": "2.10.0",
+  "description": "BIST100 Analist V2.10: canli takip, AI analiz, teknik tarama, AI sanal portfoy, Midas emir fisi/takibi, onaylanan fislerden portfoy, sifre degistirme, planli sunucu acma/kapama ve gece uykusu, PWA.",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {

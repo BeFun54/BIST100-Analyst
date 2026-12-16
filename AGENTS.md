@@ -1,4 +1,4 @@
-# BIST100 Analist V2.9 — agent instructions
+# BIST100 Analist V2.10 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -16,7 +16,12 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
 ## Commands
 - Baslat (Node): `node server.js`  (port: `PORT` env degiskeni, default `3010`)
 - Baslat (Python, Node yoksa): `py server.py`  (ayni port)
-- Windows baslatici: `BIST100 Baslat.bat`  (Node sunucusunu acar ve tarayiciyi baslatir)
+- Windows baslatici: `BIST100 Baslat.bat`  (Node sunucusunu acar ve tarayiciyi baslatir;
+  port 3010 zaten dinleniyorsa ikinci sunucu acmaz, sadece tarayiciyi acar)
+- Windows zamanlama: `Sunucu Plani.bat` / `sunucu-zamanla.ps1` (Gorev Zamanlayici),
+  `sunucu-plan.json` (plan), `sunucu-baslat.ps1`, `sunucu-durdur.ps1`,
+  `gece-uyku.ps1`; gorev adlari `BIST100-Sunucu-Baslat`,
+  `BIST100-Sunucu-Durdur`, `BIST100-Gece-Uyku`; loglar `logs/` (gitignore `*.log`)
 - Test / lint / typecheck / formatter: **yok**
 - Hizli sozdizimi kontrolu: `node --check server.js`, `py -m py_compile server.py`
 
@@ -187,6 +192,15 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   `db.deleteUserSessions` + `auth.createUserSession` ile diger cihaz oturumlari
   kapatilir. `lib/db.js: updateUserPassword` kullanilir. UI: Hesap penceresinde
   "Sifre Degistir" formu (`accountPassToggle`, `accountPassForm`).
+- Windows sunucu plani (`sunucu-plan.json`): varsayilan hafta ici 09:50 baslat
+  (WakeToRun + RTCWAKE AC/DC=1), 18:40 durdur (Cuma 18:30 haftalik kapanis
+  kacmasin diye), her gun 23:00-08:00 arasi 30 dk kullanici girisi yoksa
+  `SetSuspendState` ile uyku. Sunucu aktif saatlerinde veya gunduz uyku yok.
+  Gece watcher `GetLastInputInfo` kullanir; `-DryRun` uykuya gecmeden loglar.
+  Gorevler kullanici bazli `InteractiveToken`/`Limited`; yonetici gerekmez.
+  Bilgisayar tamamen kapaliysa veya oturum kapaliysa uyandirmaz; Modern Standby
+  (S0) sistemde pilde uyandirma donanima bagli. `BIST100 Baslat.bat` port 3010
+  dinleniyorsa ikinci node baslatmaz.
 - Ayni kullanici icin es zamanli iki AI karari engellenir (`runningUsers`);
   zamanlayici 30 sn'de bir kontrol eder, `last_run_key` ile saat basina tek karar.
 - Grafikten varlik ekleme formu `buildChartAddForm` ile ana listede ve buyutme

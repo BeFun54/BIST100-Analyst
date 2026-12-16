@@ -1,0 +1,10 @@
+{
+  "serverStart": "09:50",
+  "serverStop": "18:40",
+  "serverDays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+  "nightSleep": true,
+  "nightStart": "23:00",
+  "nightEnd": "08:00",
+  "idleMinutes": 30,
+  "serverPort": 3010
+}

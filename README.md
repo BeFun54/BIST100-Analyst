@@ -1,13 +1,34 @@
-# BIST100 Analist V2.9
+# BIST100 Analist V2.10
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
 fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy**, **Hisse Seven
-tarzı çoklu teyitli teknik tarama**, **şifre değiştirme** ve haber destekli
-**yapay zeka analizlerini** tek ekranda birleştiren web uygulaması.
+tarzı çoklu teyitli teknik tarama**, **şifre değiştirme**, **planlı sunucu
+açma/kapama ve gece uykusu** ve haber destekli **yapay zeka analizlerini** tek
+ekranda birleştiren web uygulaması.
 
-**Son sürüm:** [v2.9.0 — Şifre Değiştirme](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.9.0)
+**Son sürüm:** [v2.10.0 — Sunucu Zamanlama ve Gece Uykusu](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.10.0)
+
+## V2.10 yenilikleri
+
+- **Planlı sunucu**: Windows Görev Zamanlayıcı ile hafta içi **09:50**'de sunucu
+  başlar, **18:40**'ta durur. (Cuma 18:30 haftalık kapanışı kaçmasın diye duruş
+  18:40.)
+- **Uyandırarak başlatma**: Başlatma görevi `WakeToRun` ile bilgisayarı uyku
+  modundan uyandırır ve sunucuyu arka planda (gizli) çalıştırır.
+- **Gece uykusu**: Her gün **23:00–08:00** arasında bilgisayarda 30 dakika
+  hareketsizlik olursa uykuya geçer. Gündüz veya sunucu aktif saatlerinde uyku
+  tetiklenmez.
+- **Değiştirilebilir plan**: `sunucu-plan.json` ile saatler, günler, gece
+  penceresi ve hareketsizlik süresi ayarlanır. `Sunucu Plani.bat` (veya
+  `sunucu-zamanla.ps1`) planı Görev Zamanlayıcı'ya uygular.
+- **Manuel kontrol**: `sunucu-baslat.ps1` / `sunucu-durdur.ps1`; Görev
+  Zamanlayıcı'yı kaldırmak için `sunucu-zamanla.ps1 -Remove`.
+- **Akıllı başlatıcı**: `BIST100 Baslat.bat`, sunucu zaten açıksa ikinci kez
+  başlatmaz; yalnızca tarayıcıyı açar.
+
+Ayrıntılar: [Sunucu zamanlama ve gece uykusu](#sunucu-zamanlama-ve-gece-uykusu)
 
 ## V2.9 yenilikleri
 
@@ -255,6 +276,63 @@ dosyasındadır. Taşımak için:
 > Güvenlik: güçlü şifre kullanın, uygulamayı HTTPS ile yayınlayın, ortak
 > cihazlarda çıkış yapın ve `data/.secret` ile `data/bist100.db` dosyalarını
 > yedekleyin.
+
+## Sunucu zamanlama ve gece uykusu
+
+Windows Görev Zamanlayıcı ile sunucu ve dizüstü uyku planı kurulabilir.
+Varsayılan plan (`sunucu-plan.json`):
+
+| Görev | Zaman | Ne yapar |
+|---|---|---|
+| `BIST100-Sunucu-Baslat` | Hafta içi **09:50** | Bilgisayarı uyandırır (`WakeToRun`), sunucuyu arka planda başlatır |
+| `BIST100-Sunucu-Durdur` | Hafta içi **18:40** | 3010 portundaki sunucuyu durdurur |
+| `BIST100-Gece-Uyku` | Her gün **23:00** | 23:00–08:00 arası 30 dk hareketsizlikte bilgisayarı uyutur |
+
+- Duruş saati **18:40** seçildi; Cuma 18:30 haftalık kapanış raporu kaçmasın.
+  Başlangıç saati **09:50**; ilk AI kararı 10:05'ten önce sunucu hazır olsun.
+- Gece uykusu **sadece 23:00–08:00** arasında ve **30 dakika** kullanıcı girdisi
+  olmadığında tetiklenir. Sunucu aktif saatlerinde veya gündüz uyku tetiklenmez.
+- Bilgisayar tamamen kapatılmışsa uyandırılmaz; uyku/Modern Standby'dan
+  uyandırılır. Kullanıcı oturumu açık olmalıdır (kilit ekranı sorun değil).
+- Uyandırma için RTC wake zamanlayıcıları AC ve DC'de etkinleştirilir
+  (`powercfg`). Yine de pilde uyandırma donanıma bağlıdır; güvenilir uyandırma
+  için bilgisayar **fişe takılı** olsun.
+- Sunucu görevleri kullanıcı hesabında, yönetici yetkisi gerektirmeden
+  oluşturulur. Görevler makineye özeldir; scriptler `sunucu-*.ps1`,
+  `gece-uyku.ps1` ve `sunucu-plan.json` projededir.
+
+### Planı değiştirme
+
+`sunucu-plan.json` içindeki değerleri düzenleyin:
+
+```json
+{
+  "serverStart": "09:50",
+  "serverStop": "18:40",
+  "serverDays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+  "nightSleep": true,
+  "nightStart": "23:00",
+  "nightEnd": "08:00",
+  "idleMinutes": 30,
+  "serverPort": 3010
+}
+```
+
+Sonra **`Sunucu Plani.bat`** dosyasına çift tıklayın (veya terminalde):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\sunucu-zamanla.ps1
+```
+
+- Durum: `powershell -NoProfile -ExecutionPolicy Bypass -File .\sunucu-zamanla.ps1 -Status`
+- Kaldırma: `powershell -NoProfile -ExecutionPolicy Bypass -File .\sunucu-zamanla.ps1 -Remove`
+- Hafta sonu da açık olsun isterseniz `serverDays` listesine `Sat`, `Sun` ekleyin.
+- Gece uykusunu kapatmak için `nightSleep: false` yapın.
+- `BIST100 Baslat.bat` sunucu zaten çalışıyorsa ikinci kez başlatmaz, yalnızca tarayıcıyı açar.
+- Manuel kontrol: `sunucu-baslat.ps1` / `sunucu-durdur.ps1`.
+- Loglar: `logs/sunucu-plan.log`, `logs/gece-uyku.log`,
+  `logs/server-auto.out.log`, `logs/server-auto.err.log`.
+- Test: `gece-uyku.ps1 -DryRun` uykuya geçmeden kararı loglar.
 
 ## Akıllı takip ve bildirimler
 
