@@ -1,4 +1,4 @@
-# BIST100 Analist V2.10 — agent instructions
+# BIST100 Analist V2.11 — agent instructions
 
 ## Repo at a glance
 BIST100 canli takip: hisse listesi, mum grafikleri, haberler, gelismis teknik
@@ -82,7 +82,7 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   bildirimleri, AI portfoy kontrolu, sanal islem penceresi ve Midas manuel
   emir fisi.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` — PWA.
-  Service worker cache adi (`bist100-analist-v2-12`) degisince artirilmalidir.
+  Service worker cache adi (`bist100-analist-v2-13`) degisince artirilmalidir.
 - `Veritabani Aktar.bat`, `veritabani-aktar.ps1` — hesap veritabanini
   (`bist100.db` + `-wal`/`-shm` + `.secret`) baska bilgisayara tasima araci;
   mevcut veriyi `data/yedek-<tarih>` altina yedekler.
@@ -180,6 +180,38 @@ stdlib (`server.py`, fallback). Hic npm bagimliligi yoktur.
   doldurulur. Kararlar/Emir Fisi ve kopya metni bu seviyeleri gosterir.
   `GET /api/sim/technicals` Teknik sekmesini besler; `state.simTechnicals`
   istemcide 10 dk onbellek gibi tutulur, "Yenile" ile tazelenir.
+- V2.11 yari otomatik emir fisi: `lib/sim.js` icindeki `evaluateSemiAuto` her
+  aksiyon icin objektif `semi` nesnesi uretir (`eligible`, `grade`
+  hazir/izle/riskli/kapsam_disi, `score`, `checks`, `blockers`, `upProb`,
+  `downProb`, `newsRisk`, `newsHits`, `techScore`, `rr`). Yalnizca `executed`
+  alimlar ve tum kriterleri gecenler `eligible=true` olur; satislar ve
+  reddedilen islemler manueldir. Kriterler: XU100 risk-on, endeks gunu
+  > -%1.2, genislik up>=down, fiyat SMA20/SMA50/SMA200 ustu ve SMA20>SMA50,
+  teknik skor >= 70, RSI 50–69, MACD hist > 0, ADX >= 20 ve +DI>-DI, hacim
+  teyidi (>=1.15x veya volumeConfirmed), SMA20 farki <= %6 (kirilimda %8),
+  pos20 < 88 (kirilim haric), 5 gunluk prim <= %9 (kirilim haric), R/R >= 1.5,
+  stop < fiyat < hedef ve hedef >= +%3, AI guveni >= 70, upProb >= 60,
+  downProb <= 35, newsRisk != high ve sembolde olumsuz haber yok.
+  `applyDecision` ayrica risk-off'ta alimi (skor>=80 hacimli kirilim haric),
+  olumsuz/yuksek haber riskini, 20 gun zirvede RSI>=68'i ve upProb<55 veya
+  downProb>40 alimini reddeder. AI JSON'unda alimlar `upProb`, `downProb`,
+  `newsRisk`, `newsNote` alanlarini doldurur; prompt haber basliklarini
+  yorumlamayi ve tepe avciligindan kacinmayi ister. `buildDecisionInput`
+  haberleri acik pozisyon + en hareketli 4 + teknik ilk 6 aday icin toplar
+  (14 sembol x 3 baslik). Eski kararlarda `semi` alani yoktur; UI bunlari
+  manuel kabul eder.
+- Yari otomatik istemci akisi (`public/app.js`): yeni karar alarmi
+  (`maybeNotifyNewSimDecision`; son gorulen karar localStorage'da
+  `bist100_sim_ticket_notice:<userId>` altinda), uygulama ici toast, masaustu
+  Notification (izin istenince), WebAudio bip ve sekme basligi uyarisi;
+  “Midas'ı aç + kopyala” Atlas'i yeni sekmede acar ve fis metnini panoya
+  kopyalar; Sembol/Adet/Limit fiyat/Yön/Guncel fiyat alan kopyalama
+  dugmeleri; “Siradaki N/M” kuyrugu ve isaretlemede otomatik ilerleme;
+  %2+ fiyat sapmasi görsel/sesli uyari; 15 dk'lik bekleyen fis hatirlaticisi
+  (`bist100_ticket_reminder`, `bist100_ticket_reminder_at`). Tum kopyalama
+  uygulama icindedir; Midas'a yapistirma ve onay kullanicidadir. Midas
+  sayfasina otomatik giris/tiklama/yapistirma/DOM mudahalesi/otomatik emir
+  yoktur; Midas API/otomasyonu ancak yazili izin veya MatriksIQ ile mumkundur.
 - Sanal portfoy varsayilan 5.000 TL ile baslar (1.000–1.000.000 TL ayarlanabilir),
   haftalik sifirlanmaz; Cuma 18:30'da haftalik rapor kapanir, pozisyonlar tasinir.
   Long-only, komisyonsuz, tam sayi lot; gecersiz/nakit ustu emirler reddedilir

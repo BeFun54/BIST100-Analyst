@@ -22,6 +22,9 @@ const ASSET_KEY = 'bist100_assets';
 const ALERT_KEY = 'bist100_notifications';
 const ALERT_SETTINGS_KEY = 'bist100_alert_settings';
 const AI_WATCH_KEY = 'bist100_ai_watch';
+const SIM_TICKET_NOTIFY_KEY = 'bist100_sim_ticket_notice';
+const TICKET_REMINDER_KEY = 'bist100_ticket_reminder';
+const TICKET_REMINDER_AT_KEY = 'bist100_ticket_reminder_at';
 
 const ALERT_DEFAULTS = {
   enabled: true,
@@ -64,6 +67,11 @@ const state = {
   aiWatchTimer: null,
   sim: null,
   ticketDecisionId: null,
+  ticketReminderEnabled: localStorage.getItem(TICKET_REMINDER_KEY) !== '0',
+  ticketReminderAt: Number(localStorage.getItem(TICKET_REMINDER_AT_KEY) || 0),
+  ticketStaleBeeped: new Set(),
+  baseTitle: null,
+  ticketTitleTimer: null,
   simPortfolioView: 'approved',
   simTechnicals: null,
   simTechLoading: false,
@@ -1040,7 +1048,7 @@ function addLocalNotification(payload) {
   if (!state.user) saveNotificationsLocal();
 }
 
-function showToast(n) {
+function showToast(n, onClick) {
   const wrap = document.getElementById('toastWrap');
   if (!wrap) return;
   const t = document.createElement('div');
@@ -1055,7 +1063,8 @@ function showToast(n) {
     '</div></div>';
   t.addEventListener('click', () => {
     t.remove();
-    openNotifyModal();
+    if (typeof onClick === 'function') onClick();
+    else openNotifyModal();
   });
   wrap.appendChild(t);
   setTimeout(() => {
@@ -1274,6 +1283,205 @@ function signedPrice(v) {
   return (v > 0 ? '+' : '') + nf2.format(v);
 }
 
+function ticketQty(a) {
+  return Number(a && (a.qty != null ? a.qty : a.requestedQty));
+}
+
+function isSemiReadyAction(a) {
+  if (!a || a.status !== 'executed' || a.side !== 'buy') return false;
+  if (!a.symbol || a.price == null || !isFinite(Number(a.price))) return false;
+  const q = ticketQty(a);
+  return isFinite(q) && q > 0 && !!(a.semi && a.semi.eligible === true);
+}
+
+let ticketAudioCtx = null;
+function playTicketBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!ticketAudioCtx) ticketAudioCtx = new Ctx();
+    if (ticketAudioCtx.state === 'suspended') {
+      ticketAudioCtx.resume().catch(() => {});
+    }
+    const now = ticketAudioCtx.currentTime;
+    [0, 0.18].forEach((offset, i) => {
+      const osc = ticketAudioCtx.createOscillator();
+      const gain = ticketAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = i === 0 ? 880 : 1175;
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.14);
+      osc.connect(gain);
+      gain.connect(ticketAudioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.16);
+    });
+  } catch (_) {
+    /* ses calinamazsa sessiz devam */
+  }
+}
+
+function resetTicketTitle() {
+  if (state.baseTitle) document.title = state.baseTitle;
+  if (state.ticketTitleTimer) {
+    clearTimeout(state.ticketTitleTimer);
+    state.ticketTitleTimer = null;
+  }
+}
+
+function setTicketTitle(summary) {
+  if (!state.baseTitle) state.baseTitle = document.title;
+  document.title = '🔔 Yeni emir fişi · ' + String(summary || '').slice(0, 48);
+  if (state.ticketTitleTimer) clearTimeout(state.ticketTitleTimer);
+  state.ticketTitleTimer = setTimeout(resetTicketTitle, 60 * 1000);
+}
+
+function openTicketTabForDecision(decisionId) {
+  resetTicketTitle();
+  if (decisionId) state.ticketDecisionId = decisionId;
+  openSimModal();
+  switchSimTab('sim-tickets');
+}
+
+function maybeNotifyNewSimDecision(s) {
+  if (!state.user || !s) return;
+  const latest = (s.decisions || [])[0];
+  if (!latest) return;
+  const key = SIM_TICKET_NOTIFY_KEY + ':' + state.user.id;
+  let prev = null;
+  try {
+    prev = localStorage.getItem(key);
+  } catch (_) {
+    prev = null;
+  }
+  if (!prev) {
+    try {
+      localStorage.setItem(key, latest.id);
+    } catch (_) {
+      /* yoksay */
+    }
+    return;
+  }
+  if (prev === latest.id) return;
+  try {
+    localStorage.setItem(key, latest.id);
+  } catch (_) {
+    /* yoksay */
+  }
+  if (latest.status !== 'ok') return;
+  const ready = (latest.actions || []).filter(isSemiReadyAction);
+  if (!ready.length) return;
+  const summary = ready
+    .slice(0, 4)
+    .map((a) => a.symbol + ' ' + nf0.format(ticketQty(a)) + ' adet')
+    .join(' · ');
+  const extra = ready.length > 4 ? ' +' + (ready.length - 4) + ' fiş' : '';
+  const openFn = () => openTicketTabForDecision(latest.id);
+  showToast(
+    {
+      type: 'ticket',
+      severity: 'medium',
+      title: '🤖 Yeni yarı otomatik emir fişi',
+      body: summary + extra + ' · Onay için Emir Fişi sekmesine gidin.'
+    },
+    openFn
+  );
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification('BIST100 · Yarı otomatik emir fişi hazır', {
+        body: summary + extra + ' · Onay sizde.',
+        tag: 'bist100-ticket-' + latest.id
+      });
+      n.onclick = () => {
+        try {
+          window.focus();
+        } catch (_) {
+          /* yoksay */
+        }
+        openFn();
+        n.close();
+      };
+    } catch (_) {
+      /* bildirim gosterilemezse toast yeterli */
+    }
+  }
+  playTicketBeep();
+  setTicketTitle(summary + extra);
+}
+
+function maybeRemindPendingTickets(s) {
+  if (!state.user || !s || !s.started) return;
+  if (state.ticketReminderEnabled === false) return;
+  const hour = new Date().getHours();
+  if (hour < 9 || hour >= 19) return;
+  const marks = new Set(
+    (s.ticketMarks || []).map((m) => m.decisionId + ':' + m.actionIndex)
+  );
+  let target = null;
+  for (const d of (s.decisions || []).slice(0, 8)) {
+    if (!d || d.status !== 'ok') continue;
+    const ready = (d.actions || [])
+      .map((a, index) => ({ a, index }))
+      .filter(({ a, index }) => isSemiReadyAction(a) && !marks.has(d.id + ':' + index));
+    if (ready.length) {
+      target = { d, ready };
+      break;
+    }
+  }
+  if (!target) return;
+  const ageMs = Date.now() - Number(target.d.createdAt || 0);
+  if (ageMs < 10 * 60 * 1000) return;
+  const now = Date.now();
+  if (now - Number(state.ticketReminderAt || 0) < 15 * 60 * 1000) return;
+  state.ticketReminderAt = now;
+  try {
+    localStorage.setItem(TICKET_REMINDER_AT_KEY, String(now));
+  } catch (_) {
+    /* yoksay */
+  }
+  const symbols = target.ready
+    .slice(0, 3)
+    .map(({ a }) => a.symbol)
+    .join(', ');
+  const body =
+    symbols +
+    (target.ready.length > 3 ? ' +' + (target.ready.length - 3) : '') +
+    ' · ' +
+    target.ready.length +
+    ' fiş onay bekliyor.';
+  const openFn = () => openTicketTabForDecision(target.d.id);
+  showToast(
+    {
+      type: 'ticket',
+      severity: 'medium',
+      title: '⏰ Bekleyen emir fişi',
+      body
+    },
+    openFn
+  );
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification('BIST100 · Bekleyen emir fişi', {
+        body,
+        tag: 'bist100-remind-' + target.d.id
+      });
+      n.onclick = () => {
+        try {
+          window.focus();
+        } catch (_) {
+          /* yoksay */
+        }
+        openFn();
+        n.close();
+      };
+    } catch (_) {
+      /* yoksay */
+    }
+  }
+  playTicketBeep();
+}
+
 function updateSimBadge() {
   const badge = document.getElementById('simPnlBadge');
   if (!badge) return;
@@ -1306,6 +1514,8 @@ async function loadSimState(silent) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || data.detail || 'Sanal portföy alınamadı');
     state.sim = data;
+    maybeNotifyNewSimDecision(data);
+    maybeRemindPendingTickets(data);
   } catch (e) {
     if (!state.sim) {
       state.sim = {
@@ -1351,6 +1561,7 @@ function switchSimTab(tabId) {
     p.classList.toggle('active', p.id === tabId);
   });
   if (tabId === 'sim-technicals') loadSimTechnicals();
+  if (tabId === 'sim-tickets') resetTicketTitle();
 }
 
 function renderSim() {
@@ -2127,6 +2338,161 @@ function ticketRowsFor(decision) {
     });
 }
 
+function semiCardBadge(a) {
+  if (!a || a.status !== 'executed' || !a.semi) return '';
+  if (isSemiReadyAction(a)) {
+    return (
+      '<span class="ticket-semi-badge ready">🤖 Yarı otomatik hazır · %' +
+      Math.round(Number(a.semi.score) || 0) +
+      '</span>'
+    );
+  }
+  if (a.side === 'sell') {
+    return '<span class="ticket-semi-badge manual">🔒 Manuel · satış</span>';
+  }
+  if (a.side === 'buy') {
+    const blockers = Array.isArray(a.semi.blockers) ? a.semi.blockers : [];
+    const first = blockers[0] || 'kriter dışı';
+    const short = first.length > 52 ? first.slice(0, 50) + '…' : first;
+    return (
+      '<span class="ticket-semi-badge manual" title="' +
+      escHtml(blockers.join(' | ')) +
+      '">🔒 Manuel · ' +
+      escHtml(short) +
+      '</span>'
+    );
+  }
+  return '';
+}
+
+function renderSemiChecks(semi) {
+  if (!semi || !Array.isArray(semi.checks) || !semi.checks.length) return '';
+  return (
+    '<div class="semi-checks">' +
+    semi.checks
+      .map(
+        (c) =>
+          '<span class="semi-check ' +
+          (c.pass ? 'pass' : 'fail') +
+          '" title="' +
+          escHtml(c.detail || '') +
+          '">' +
+          (c.pass ? '✓' : '✗') +
+          ' ' +
+          escHtml(c.label) +
+          (c.detail ? ' <i>' + escHtml(c.detail) + '</i>' : '') +
+          '</span>'
+      )
+      .join('') +
+    '</div>'
+  );
+}
+
+function ticketFieldValue(a, field) {
+  const qty = ticketQty(a);
+  const price = Number(a.price);
+  const curItem = state.bySymbol[a.symbol] || {};
+  const cur = curItem.price != null ? Number(curItem.price) : null;
+  if (field === 'symbol') return String(a.symbol || '');
+  if (field === 'qty') return isFinite(qty) ? String(Math.round(qty * 100) / 100) : '';
+  if (field === 'price') return isFinite(price) ? price.toFixed(2).replace('.', ',') : '';
+  if (field === 'side') return a.side === 'sell' ? 'SATIŞ' : 'ALIŞ';
+  if (field === 'current') {
+    return cur != null && isFinite(cur) ? cur.toFixed(2).replace('.', ',') : '';
+  }
+  return '';
+}
+
+function ticketFieldPreview(a, field) {
+  if (field === 'side') return a.side === 'sell' ? 'SATIŞ · Limit' : 'ALIŞ · Limit';
+  const v = ticketFieldValue(a, field);
+  return v || '—';
+}
+
+function ticketFieldButtons(a, index, currentOpt) {
+  const fields = [
+    ['symbol', 'Sembol'],
+    ['qty', 'Adet'],
+    ['price', 'Limit fiyat'],
+    ['side', 'Yön']
+  ];
+  let html = '<div class="ticket-copy-fields"><span class="muted">Alan kopyala:</span>';
+  for (const [field, label] of fields) {
+    html +=
+      '<button class="btn ticket-field-btn" type="button" data-ticket-field="' +
+      field +
+      '" data-index="' +
+      index +
+      '" title="' +
+      escHtml(label + ': ' + ticketFieldPreview(a, field)) +
+      '">📋 ' +
+      label +
+      '</button>';
+  }
+  if (currentOpt) {
+    html +=
+      '<button class="btn ticket-field-btn ticket-field-current" type="button" data-ticket-field="current" data-index="' +
+      index +
+      '" title="Güncel fiyatı kopyala">📋 Güncel fiyat</button>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function ticketMarkBlock(d, a, index, mark, formTarget) {
+  const qty = ticketQty(a);
+  const price = Number(a.price);
+  return (
+    '<div class="ticket-mark-actions">' +
+    '<button class="btn" type="button" data-ticket-mark="done" data-decision="' +
+    escHtml(d.id) +
+    '" data-index="' +
+    index +
+    '">✓ Aynen yapıldı</button>' +
+    '<button class="btn" type="button" data-ticket-mark="different" data-decision="' +
+    escHtml(d.id) +
+    '" data-index="' +
+    index +
+    '" data-form-target="' +
+    escHtml(formTarget) +
+    '">≈ Farklı fiyat/adet</button>' +
+    '<button class="btn" type="button" data-ticket-mark="skipped" data-decision="' +
+    escHtml(d.id) +
+    '" data-index="' +
+    index +
+    '">✗ Yapılmadı</button>' +
+    (mark
+      ? '<button class="btn" type="button" data-ticket-mark="pending" data-decision="' +
+        escHtml(d.id) +
+        '" data-index="' +
+        index +
+        '">Sıfırla</button>'
+      : '') +
+    '</div>' +
+    '<div class="ticket-mark-form" data-ticket-form="' +
+    escHtml(formTarget) +
+    '" style="display:none;">' +
+    '<label>Gerçek fiyat<input type="number" step="any" min="0" data-ticket-price value="' +
+    (mark && mark.actualPrice != null ? mark.actualPrice : price) +
+    '"></label>' +
+    '<label>Gerçek adet<input type="number" step="any" min="0" data-ticket-qty value="' +
+    (mark && mark.actualQty != null ? mark.actualQty : qty) +
+    '"></label>' +
+    '<label>Not<input type="text" maxlength="120" data-ticket-note value="' +
+    escHtml(mark && mark.note ? mark.note : '') +
+    '"></label>' +
+    '<button class="btn btn-ai" type="button" data-ticket-save="1" data-decision="' +
+    escHtml(d.id) +
+    '" data-index="' +
+    index +
+    '">Kaydet</button>' +
+    '<button class="btn" type="button" data-ticket-cancel="1" data-index="' +
+    index +
+    '">Vazgeç</button>' +
+    '</div>'
+  );
+}
+
 function renderSimTickets(s) {
   const el = document.getElementById('sim-tickets');
   if (!el) return;
@@ -2170,9 +2536,17 @@ function renderSimTickets(s) {
     counts[mark ? mark.status : 'pending']++;
   }
 
+  const eligibleRows = rows.filter(({ a }) => isSemiReadyAction(a));
+  const pendingEligible = eligibleRows.filter(
+    ({ index }) => !marks.get(d.id + ':' + index)
+  );
+  const focusRow = pendingEligible[0] || null;
+  const eligibleMarked = eligibleRows.length - pendingEligible.length;
+
   const options = decisions
-    .map(
-      ({ d: x, rows: r }) =>
+    .map(({ d: x, rows: r }) => {
+      const ready = r.filter(({ a }) => isSemiReadyAction(a)).length;
+      return (
         '<option value="' +
         escHtml(x.id) +
         '"' +
@@ -2181,26 +2555,219 @@ function renderSimTickets(s) {
         escHtml(fmtSimDate(x.createdAt)) +
         ' · ' +
         r.length +
-        ' işlem</option>'
-    )
+        ' işlem' +
+        (ready ? ' · ' + ready + ' hazır' : '') +
+        '</option>'
+      );
+    })
     .join('');
 
   const texts = rows.map(({ a }) => buildTicketText(a, d));
 
+  const notifySupported = typeof Notification !== 'undefined';
+  const permission = notifySupported ? Notification.permission : 'unsupported';
+  const notifyLabel =
+    permission === 'granted'
+      ? '🔔 Bildirim açık'
+      : permission === 'denied'
+      ? '🔔 Bildirim kapalı'
+      : permission === 'unsupported'
+      ? '🔔 Bildirim yok'
+      : '🔔 Bildirim izni';
+  const remindOn = state.ticketReminderEnabled !== false;
+
+  let focusHtml = '';
+  if (!eligibleRows.length) {
+    focusHtml =
+      '<div class="semi-panel">' +
+      '<div class="semi-panel-head"><div><b>🤖 Yarı otomatik emir akışı</b>' +
+      '<span class="muted">Yalnızca yüksek güvenli, düşüş riski düşük alımlar.</span></div></div>' +
+      '<div class="semi-empty">Bu kararda yarı otomatik kapsama uygun alım yok. ' +
+      'Tüm fişler manuel onaylıdır; nedeni kartlardaki “Manuel” etiketinde yazar.</div>' +
+      '</div>';
+  } else if (!focusRow) {
+    focusHtml =
+      '<div class="semi-panel">' +
+      '<div class="semi-panel-head"><div><b>🤖 Yarı otomatik emir akışı</b>' +
+      '<span class="muted">Yalnızca yüksek güvenli, düşüş riski düşük alımlar.</span></div>' +
+      '<span class="semi-progress">' +
+      eligibleMarked +
+      '/' +
+      eligibleRows.length +
+      ' tamamlandı</span></div>' +
+      '<div class="semi-done">✓ Bu karardaki yarı otomatik fişler tamamlandı.</div>' +
+      '</div>';
+  } else {
+    const { a, index } = focusRow;
+    const semi = a.semi || {};
+    const qty = ticketQty(a);
+    const price = Number(a.price);
+    const curItem = state.bySymbol[a.symbol] || {};
+    const cur = curItem.price != null ? Number(curItem.price) : null;
+    const diffPct = cur != null && price > 0 ? ((cur - price) / price) * 100 : null;
+    const stale = diffPct != null && Math.abs(diffPct) >= 2;
+    const staleKey = d.id + ':' + index;
+    if (stale && !state.ticketStaleBeeped.has(staleKey)) {
+      state.ticketStaleBeeped.add(staleKey);
+      playTicketBeep();
+    }
+    const curText = cur == null ? '—' : fmtPrice(cur) + ' ₺';
+    const diffText =
+      diffPct == null
+        ? '—'
+        : (diffPct > 0 ? '+' : '') + nf2.format(diffPct) + '%';
+    const diffCls =
+      diffPct == null || diffPct === 0 ? '' : diffPct > 0 ? 'up' : 'down';
+    const queueNo = eligibleRows.findIndex((r) => r.index === index) + 1;
+    const chanceLabel = (v) =>
+      v == null || !isFinite(Number(v)) ? '—' : '%' + Math.round(Number(v));
+    const newsLabel =
+      semi.newsRisk === 'low'
+        ? 'düşük'
+        : semi.newsRisk === 'medium'
+        ? 'orta'
+        : semi.newsRisk === 'high'
+        ? 'yüksek'
+        : '—';
+    const staleWarn = stale
+      ? '<div class="ticket-price-warn">⚠ Güncel fiyat karar fiyatından %' +
+        nf2.format(diffPct) +
+        ' farklı. Sinyal eskiyebilir; limit fiyatı güncel piyasaya göre güncelleyin. ' +
+        (cur != null
+          ? '<button class="btn ticket-field-btn" type="button" data-ticket-field="current" data-index="' +
+            index +
+            '">📋 Güncel fiyatı kopyala</button>'
+          : '') +
+        '</div>'
+      : '';
+    const passCount = Array.isArray(semi.checks)
+      ? semi.checks.filter((c) => c.pass).length
+      : 0;
+    const totalChecks = Array.isArray(semi.checks) ? semi.checks.length : 0;
+    focusHtml =
+      '<div class="semi-panel">' +
+      '<div class="semi-panel-head">' +
+      '<div><b>🤖 Yarı otomatik emir akışı</b>' +
+      '<span class="muted">Sadece yüksek güvenli, düşüş riski düşük alımlar. Son onay Midas’ta sizde.</span></div>' +
+      '<span class="semi-progress">Sıradaki: ' +
+      queueNo +
+      '/' +
+      eligibleRows.length +
+      ' · kalan ' +
+      pendingEligible.length +
+      '</span>' +
+      '</div>' +
+      '<div class="semi-card">' +
+      '<div class="ticket-head">' +
+      '<span class="sim-side buy">ALIŞ</span>' +
+      '<b>' +
+      escHtml(a.symbol) +
+      '</b>' +
+      '<span class="ticket-semi-badge ready">🤖 Kriter skoru %' +
+      Math.round(Number(semi.score) || 0) +
+      '</span>' +
+      '<span class="muted">' +
+      fmtSimDate(d.createdAt) +
+      '</span>' +
+      '</div>' +
+      '<div class="ticket-grid semi-grid">' +
+      '<span>Adet<b>' +
+      nf0.format(qty) +
+      '</b></span>' +
+      '<span>Karar fiyatı<b>' +
+      fmtPrice(price) +
+      ' ₺</b></span>' +
+      '<span>Güncel<b>' +
+      curText +
+      '</b></span>' +
+      '<span>Fark<b class="' +
+      diffCls +
+      '">' +
+      diffText +
+      '</b></span>' +
+      '<span>Stop<b>' +
+      (a.stop == null ? '—' : fmtPrice(a.stop) + ' ₺') +
+      '</b></span>' +
+      '<span>Hedef<b>' +
+      (a.target == null ? '—' : fmtPrice(a.target) + ' ₺') +
+      '</b></span>' +
+      '<span>AI güven<b>' +
+      (a.confidence == null ? '—' : '%' + a.confidence) +
+      '</b></span>' +
+      '<span>Risk/ödül<b>' +
+      (semi.rr == null ? '—' : nf2.format(semi.rr)) +
+      '</b></span>' +
+      '<span>Yükseliş olasılığı<b>' +
+      chanceLabel(semi.upProb) +
+      (semi.probabilitySource === 'teknik'
+        ? ' <i class="muted">(teknik)</i>'
+        : '') +
+      '</b></span>' +
+      '<span>Düşüş olasılığı<b>' +
+      chanceLabel(semi.downProb) +
+      '</b></span>' +
+      '<span>Haber riski<b>' +
+      escHtml(newsLabel) +
+      '</b></span>' +
+      '<span>Teknik skor<b>' +
+      (semi.techScore == null ? '—' : semi.techScore) +
+      '</b></span>' +
+      '</div>' +
+      '<div class="ticket-reason"><b>Gerekçe:</b> ' +
+      escHtml(a.reason || 'Belirtilmedi.') +
+      (a.newsNote
+        ? ' <span class="muted">Haber: ' + escHtml(a.newsNote) + '</span>'
+        : '') +
+      '</div>' +
+      staleWarn +
+      (semi.newsHits && semi.newsHits.length
+        ? '<div class="ticket-price-warn">Olumsuz haber başlığı: ' +
+          escHtml(semi.newsHits.join(' · ')) +
+          '</div>'
+        : '') +
+      '<div class="semi-checks-title">Güvenlik kriterleri (' +
+      passCount +
+      '/' +
+      totalChecks +
+      ')</div>' +
+      renderSemiChecks(semi) +
+      '<div class="ticket-actions semi-actions">' +
+      '<button class="btn btn-ai" type="button" data-ticket-prep="' +
+      index +
+      '" data-decision="' +
+      escHtml(d.id) +
+      '">🚀 Midas’ı aç + kopyala</button>' +
+      '<button class="btn" type="button" data-ticket-copy="' +
+      index +
+      '">📋 Fişi kopyala</button>' +
+      '<a class="btn ticket-open" href="https://atlas.getmidas.com/" target="_blank" rel="noopener">Midas’ı aç ↗</a>' +
+      '</div>' +
+      ticketFieldButtons(a, index, stale && cur != null) +
+      ticketMarkBlock(d, a, index, marks.get(d.id + ':' + index), 'focus-' + index) +
+      '</div>' +
+      '</div>';
+  }
+
   const cards = rows
-    .map(({ a, index }, rowNo) => {
-      const qty = Number(a.qty != null ? a.qty : a.requestedQty);
+    .map(({ a, index }) => {
+      const qty = ticketQty(a);
       const price = Number(a.price);
       const curItem = state.bySymbol[a.symbol] || {};
       const cur = curItem.price != null ? Number(curItem.price) : null;
       const diffPct =
         cur != null && price > 0 ? ((cur - price) / price) * 100 : null;
-      const stale =
-        diffPct != null && Math.abs(diffPct) >= 2
-          ? '<div class="ticket-price-warn">Güncel fiyat karar fiyatından %' +
-            nf2.format(diffPct) +
-            ' farklı. Sinyal eskiyebilir; emri güncel fiyata göre değerlendirin.</div>'
-          : '';
+      const stale = diffPct != null && Math.abs(diffPct) >= 2;
+      const staleHtml = stale
+        ? '<div class="ticket-price-warn">Güncel fiyat karar fiyatından %' +
+          nf2.format(diffPct) +
+          ' farklı. Sinyal eskiyebilir; emri güncel fiyata göre değerlendirin.' +
+          (cur != null
+            ? ' <button class="btn ticket-field-btn" type="button" data-ticket-field="current" data-index="' +
+              index +
+              '">📋 Güncel fiyatı kopyala</button>'
+            : '') +
+          '</div>'
+        : '';
       const mark = marks.get(d.id + ':' + index);
       const statusText =
         a.status === 'executed'
@@ -2229,53 +2796,6 @@ function renderSimTickets(s) {
           }
         }
       }
-      const markButtons =
-        '<div class="ticket-mark-actions">' +
-        '<button class="btn" type="button" data-ticket-mark="done" data-decision="' +
-        escHtml(d.id) +
-        '" data-index="' +
-        index +
-        '">✓ Aynen yapıldı</button>' +
-        '<button class="btn" type="button" data-ticket-mark="different" data-decision="' +
-        escHtml(d.id) +
-        '" data-index="' +
-        index +
-        '" data-toggle-form="1">≈ Farklı fiyat/adet</button>' +
-        '<button class="btn" type="button" data-ticket-mark="skipped" data-decision="' +
-        escHtml(d.id) +
-        '" data-index="' +
-        index +
-        '">✗ Yapılmadı</button>' +
-        (mark
-          ? '<button class="btn" type="button" data-ticket-mark="pending" data-decision="' +
-            escHtml(d.id) +
-            '" data-index="' +
-            index +
-            '">Sıfırla</button>'
-          : '') +
-        '</div>' +
-        '<div class="ticket-mark-form" data-ticket-form="' +
-        index +
-        '" style="display:none;">' +
-        '<label>Gerçek fiyat<input type="number" step="any" min="0" data-ticket-price value="' +
-        (mark && mark.actualPrice != null ? mark.actualPrice : price) +
-        '"></label>' +
-        '<label>Gerçek adet<input type="number" step="any" min="0" data-ticket-qty value="' +
-        (mark && mark.actualQty != null ? mark.actualQty : qty) +
-        '"></label>' +
-        '<label>Not<input type="text" maxlength="120" data-ticket-note value="' +
-        escHtml(mark && mark.note ? mark.note : '') +
-        '"></label>' +
-        '<button class="btn btn-ai" type="button" data-ticket-save="1" data-decision="' +
-        escHtml(d.id) +
-        '" data-index="' +
-        index +
-        '">Kaydet</button>' +
-        '<button class="btn" type="button" data-ticket-cancel="1" data-index="' +
-        index +
-        '">Vazgeç</button>' +
-        '</div>';
-
       return (
         '<div class="ticket-card">' +
         '<div class="ticket-head">' +
@@ -2290,6 +2810,7 @@ function renderSimTickets(s) {
         '<span class="ticket-status">' +
         escHtml(statusText) +
         '</span>' +
+        semiCardBadge(a) +
         markBadge +
         '<span class="muted">' +
         fmtSimDate(d.createdAt) +
@@ -2320,15 +2841,21 @@ function renderSimTickets(s) {
         '<div class="ticket-reason">' +
         escHtml(a.reason || 'Gerekçe belirtilmedi.') +
         '</div>' +
-        stale +
+        staleHtml +
         actualLine +
         '<div class="ticket-actions">' +
         '<button class="btn" type="button" data-ticket-copy="' +
         index +
         '">📋 Fişi kopyala</button>' +
+        '<button class="btn" type="button" data-ticket-prep="' +
+        index +
+        '" data-decision="' +
+        escHtml(d.id) +
+        '">🚀 Midas’ı aç + kopyala</button>' +
         '<a class="btn ticket-open" href="https://atlas.getmidas.com/" target="_blank" rel="noopener">Midas’ı aç ↗</a>' +
         '</div>' +
-        markButtons +
+        ticketFieldButtons(a, index, stale && cur != null) +
+        ticketMarkBlock(d, a, index, mark, String(index)) +
         '</div>'
       );
     })
@@ -2336,9 +2863,18 @@ function renderSimTickets(s) {
 
   el.innerHTML =
     '<div class="ticket-header">' +
-    '<div><b>Emir Fişleri</b><span class="muted">Karar seçin; yaptığınız/yapmadığınız fişleri işaretleyin.</span></div>' +
+    '<div><b>Emir Fişleri</b><span class="muted">Yarı otomatik hazır fişler önce gelir; yaptığınız/yapmadığınız fişleri işaretleyin.</span></div>' +
+    '<span class="ticket-header-actions">' +
+    '<button id="simTicketNotifyBtn" class="btn btn-small" type="button">' +
+    escHtml(notifyLabel) +
+    '</button>' +
+    '<button id="simTicketRemindBtn" class="btn btn-small" type="button">' +
+    (remindOn ? '⏰ Hatırlatma açık' : '⏰ Hatırlatma kapalı') +
+    '</button>' +
     '<button id="simCopyAllTickets" class="btn" type="button">📋 Tümünü kopyala</button>' +
+    '</span>' +
     '</div>' +
+    focusHtml +
     '<div class="ticket-select-row">' +
     '<label>Karar<select id="simTicketDecision">' +
     options +
@@ -2354,7 +2890,7 @@ function renderSimTickets(s) {
     counts.pending +
     ' bekliyor</span>' +
     '</div>' +
-    '<div class="ticket-warning">Bu fişler yalnızca <b>manuel emir</b> içindir; Midas API’si veya otomatik emir kullanılmaz. Fişler AI’nın sanal portföy önerisidir; adet/fiyatı kendi Midas hesabınıza göre değiştirebilirsiniz. Emri Midas’ta siz girip onaylarsınız.</div>' +
+    '<div class="ticket-warning">Bu fişler yalnızca <b>manuel emir</b> içindir; Midas API’si, otomatik giriş veya otomatik emir kullanılmaz. <b>Yarı otomatik hazır</b> fişler yalnızca güvenlik kriterlerini geçen alımlardır; kopyalama bu uygulamada yapılır, Midas’ta alanları siz yapıştırır ve emri siz onaylarsınız. Diğer fişler manuel onaylıdır. Yatırım tavsiyesi değildir.</div>' +
     '<div class="ticket-list">' +
     cards +
     '</div>' +
@@ -2370,6 +2906,36 @@ function renderSimTickets(s) {
     });
   });
 
+  el.querySelectorAll('[data-ticket-prep]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const rowNo = rows.findIndex((r) => r.index === Number(btn.dataset.ticketPrep));
+      if (rowNo < 0) return;
+      try {
+        window.open('https://atlas.getmidas.com/', '_blank', 'noopener');
+      } catch (_) {
+        /* tarayici engellerse baglanti butonu yine var */
+      }
+      const ok = await copyToClipboard(texts[rowNo]);
+      flashTicketButton(btn, ok);
+      if (!ok) showManualCopy(el, texts[rowNo]);
+    });
+  });
+
+  el.querySelectorAll('[data-ticket-field]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const row = rows.find((r) => r.index === Number(btn.dataset.index));
+      if (!row) return;
+      const value = ticketFieldValue(row.a, btn.dataset.ticketField);
+      if (!value) {
+        flashTicketButton(btn, false);
+        return;
+      }
+      const ok = await copyToClipboard(value);
+      flashTicketButton(btn, ok);
+      if (!ok) showManualCopy(el, value);
+    });
+  });
+
   const allBtn = document.getElementById('simCopyAllTickets');
   if (allBtn) {
     allBtn.addEventListener('click', async () => {
@@ -2377,6 +2943,49 @@ function renderSimTickets(s) {
       const ok = await copyToClipboard(text);
       flashTicketButton(allBtn, ok);
       if (!ok) showManualCopy(el, text);
+    });
+  }
+
+  const notifyBtn = document.getElementById('simTicketNotifyBtn');
+  if (notifyBtn) {
+    notifyBtn.addEventListener('click', async () => {
+      if (typeof Notification === 'undefined') {
+        alert('Bu tarayıcı masaüstü bildirimi desteklemiyor.');
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        alert('Masaüstü bildirimleri açık.');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        alert(
+          'Bildirim izni tarayıcı ayarlarında engellenmiş. Adres çubuğundaki site ayarlarından izin verebilirsiniz.'
+        );
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') playTicketBeep();
+      } catch (_) {
+        /* yoksay */
+      }
+      renderSim();
+    });
+  }
+
+  const remindBtn = document.getElementById('simTicketRemindBtn');
+  if (remindBtn) {
+    remindBtn.addEventListener('click', () => {
+      state.ticketReminderEnabled = !(state.ticketReminderEnabled !== false);
+      try {
+        localStorage.setItem(
+          TICKET_REMINDER_KEY,
+          state.ticketReminderEnabled ? '1' : '0'
+        );
+      } catch (_) {
+        /* yoksay */
+      }
+      renderSim();
     });
   }
 
@@ -2402,7 +3011,8 @@ function renderSimTickets(s) {
       const decisionId = btn.dataset.decision;
       const index = Number(btn.dataset.index);
       if (status === 'different') {
-        const form = el.querySelector('[data-ticket-form="' + index + '"]');
+        const target = btn.dataset.formTarget || String(index);
+        const form = el.querySelector('[data-ticket-form="' + target + '"]');
         if (form) {
           form.style.display =
             form.style.display === 'none' || !form.style.display ? 'flex' : 'none';
@@ -2411,7 +3021,7 @@ function renderSimTickets(s) {
       }
       const row = rows.find((r) => r.index === index);
       if (!row) return;
-      const qty = Number(row.a.qty != null ? row.a.qty : row.a.requestedQty);
+      const qty = ticketQty(row.a);
       const price = Number(row.a.price);
       saveTicketMark(decisionId, index, {
         status,
@@ -5946,6 +6556,11 @@ async function init() {
       closeNotifyModal();
       closeSimModal();
     }
+  });
+
+  window.addEventListener('focus', resetTicketTitle);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) resetTicketTitle();
   });
 
   loadOverview();

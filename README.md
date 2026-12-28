@@ -1,14 +1,57 @@
-# BIST100 Analist V2.10
+# BIST100 Analist V2.11
 
 BIST100 hisselerini canlı olarak izleyebileceğiniz; klasik mum (candlestick)
 grafikleri, son 7 günün haberleri, altın fiyatları, gelişmiş teknik formasyon
 taraması, akıllı portföy takibi, **AI portföy simülasyonu**, **Midas manuel emir
 fişi ve fiş takibi**, **onayladığınız fişlerden oluşan portföy**, **Hisse Seven
-tarzı çoklu teyitli teknik tarama**, **şifre değiştirme**, **planlı sunucu
-açma/kapama ve gece uykusu** ve haber destekli **yapay zeka analizlerini** tek
-ekranda birleştiren web uygulaması.
+tarzı çoklu teyitli teknik tarama**, **yarı otomatik yüksek güvenli emir fişi
+akışı**, **şifre değiştirme**, **planlı sunucu açma/kapama ve gece uykusu** ve
+haber destekli **yapay zeka analizlerini** tek ekranda birleştiren web
+uygulaması.
 
-**Son sürüm:** [v2.10.0 — Sunucu Zamanlama ve Gece Uykusu](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.10.0)
+**Son sürüm:** [v2.11.0 — Yarı Otomatik Emir Fişi ve Yüksek Güven Filtresi](https://github.com/BeFun54/BIST100-Analyst/releases/tag/v2.11.0)
+
+## V2.11 yenilikleri
+
+- **Yarı otomatik emir fişi akışı**: Yalnızca güvenlik kriterlerini geçen
+  yüksek güvenli alımlar “🤖 Yarı otomatik hazır” olarak işaretlenir ve
+  Emir Fişi sekmesinde öne alınır. Diğer fişler “🔒 Manuel” etiketiyle kalır;
+  satışlar her zaman manueldir.
+- **Yüksek güven filtresi**: Piyasa rejimi (XU100 risk-on), endeks günü ve
+  genişlik, SMA20/SMA50/SMA200 trendi, teknik skor ≥ 70, RSI 50–69, MACD,
+  ADX/+DI/-DI, hacim teyidi, aşırı uzanmama, 20 günlük zirve bölgesinden uzak
+  olma, R/R ≥ 1.5, AI güveni ≥ %70, yükseliş olasılığı ≥ %60, düşüş olasılığı
+  ≤ %35 ve olumsuz haber bulunmaması birlikte aranır.
+- **Haber ve olasılık odaklı AI**: AI kararlarında her alım için `upProb`
+  (yükseliş %) ve `downProb` (düşüş %) ile `newsRisk` (low/medium/high) ve kısa
+  haber notu ister. Prompt; haber başlıklarını olumlu/olumsuz/risk olarak
+  yorumlamayı, tepe avcılığından ve risk-off piyasada alımdan kaçınmayı,
+  boğa/yatay/ayı senaryosunu olasılıklarla özetlemeyi zorunlu kılar.
+- **Haber kapsamı genişledi**: Açık pozisyonlar, en hareketli hisseler ve
+  teknik adayların son 7 günkü haberleri AI’ya daha ayrıntılı verilir.
+- **Sert alım guardrail’leri**: Risk-off piyasada normalde alım reddedilir
+  (istisna: skor ≥ 80 hacimli kırılım), olumsuz haber veya yüksek haber
+  riskinde alım reddedilir, düşüş olasılığı %40 üzeri veya yükseliş olasılığı
+  %55 altındaki alımlar engellenir; 20 günlük zirvede RSI ≥ 68 olan hissede
+  alım yapılmaz.
+- **Yeni karar alarmı**: Yarı otomatik hazır fiş oluşunca uygulama içi toast,
+  masaüstü bildirimi (izin verilirse), sesli uyarı ve sekme başlığı uyarısı
+  verilir; bildirime tıklayınca Emir Fişi sekmesi ve ilgili karar açılır.
+- **Hızlı hazırla**: “🚀 Midas’ı aç + kopyala” Midas Atlas’ı yeni sekmede açar
+  ve fiş metnini panoya kopyalar. Ayrıca **Sembol**, **Adet**, **Limit fiyat**,
+  **Yön** ve gerektiğinde **Güncel fiyat** alanları tek tek kopyalanabilir.
+  Midas’a yapıştırma ve emir onayı tamamen sizde kalır.
+- **Sıra takibi**: Yarı otomatik fişler “Sıradaki 2/4” gibi numaralandırılır;
+  aynen/farklı/yapmadım işaretledikçe sıradaki fişe otomatik geçilir. Kartlarda
+  güvenlik kriteri kontrol listesi, AI güveni, yükseliş/düşüş olasılıkları,
+  haber riski, teknik skor ve R/R görünür.
+- **Fiyat tazeliği ve hatırlatma**: Güncel fiyat karar fiyatından %2+ saparsa
+  görsel ve sesli uyarı çıkar ve güncel fiyatı kopyalama düğmesi gösterilir.
+  Bekleyen yarı otomatik fişler için varsayılan 15 dakikalık hatırlatıcı
+  açılıp kapatılabilir; masaüstü bildirimi izni düğmeyle verilir.
+- **Sınır**: Uygulama Midas’a giriş yapmaz, tıklamaz, yapıştırmaz, DOM’una
+  müdahale etmez ve emir göndermez. Midas API/otomasyonu ancak Midas’ın yazılı
+  izni veya MatriksIQ/kurumsal API ile mümkündür. Yatırım tavsiyesi değildir.
 
 ## V2.10 yenilikleri
 
